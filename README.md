@@ -1,5 +1,7 @@
 # Obsidian MCP
 
+![Obsidian MCP](assets/obsidian-mcp.jpg)
+
 A production-grade [Model Context Protocol](https://modelcontextprotocol.io) server
 that connects Claude Desktop (and any compatible LLM) directly to your Obsidian vault.
 
