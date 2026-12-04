@@ -8,7 +8,7 @@ that connects Claude Desktop (and any compatible LLM) directly to your Obsidian 
 Supports **Dataview · Tasks · Templater · Excalidraw · Omnisearch** — generating
 plugin-native markdown that Obsidian can read and render without any extra configuration.
 
-> 🎬 **[Watch the overview video](assets/videoplayback.mp4)** — a quick walkthrough of automatic setup, vault search, graph view, plugins, and AI rules.
+https://github.com/user-attachments/assets/61d7bfbc-26fe-412c-8389-62e2c9785b6d
 
 ---
 
