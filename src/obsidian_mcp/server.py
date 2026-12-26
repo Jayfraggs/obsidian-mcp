@@ -75,14 +75,17 @@ def create_server(
         instructions=instructions,
         icons=[_ICON] if _ICON is not None else None,
     )
-    registrar_server: Any = server
+    from obsidian_mcp.tools.annotations import AnnotatedToolServer
+
+    annotated_raw = AnnotatedToolServer(server)
+    registrar_server: Any = annotated_raw
     if multi:
         from obsidian_mcp.tools.multivault import VaultAwareServer, register_vault_tools
         from obsidian_mcp.vault.registry import VaultRouter
 
         vault_service = VaultRouter(vault_registry)          # type: ignore[assignment]
-        registrar_server = VaultAwareServer(server, vault_registry)
-        register_vault_tools(server, vault_registry)
+        registrar_server = VaultAwareServer(annotated_raw, vault_registry)
+        register_vault_tools(annotated_raw, vault_registry)
         logger.info("Multi-vault mode: %s", ", ".join(vault_registry.names()))
     for registrar in tool_registrars:
         registrar(registrar_server, settings, vault_service=vault_service)
