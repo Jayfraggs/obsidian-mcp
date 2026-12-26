@@ -53,3 +53,35 @@ before writing, which narrows — but cannot eliminate — the race window for c
 If REST `move_note` writes the destination and fails to delete the source, it raises
 `PartialOperationError` (`code: "partial_operation_failed"`) naming both paths.
 
+## Link-aware `move_note` and `rename_note`
+
+`move_note` and `rename_note` now default to `update_links=True` (**intentional behaviour
+change**) and also accept `dry_run: bool = False` and optional
+`exception_rules: list[dict] | None = None` (same rule schema as `str_replace_vault`).
+
+Both return:
+
+```json
+{
+  "from": "Inbox/Old.md",
+  "to": "Archive/New.md",
+  "links_updated": [{"path": "Ref.md", "count": 2}],
+  "skipped": [{"path": "Locked.md", "reason": "frontmatter rule matched 'status: locked'"}],
+  "ambiguous": [{"path": "Other.md", "count": 1, "reason": "old stem 'Old' is shared by multiple notes"}]
+}
+```
+
+### Supported link forms
+- **Wikilinks & embeds:** `[[Note]]`, `[[Note|alias]]`, `[[Note\|alias]]`, `[[Note#Heading]]`, `[[Note#^block]]`, `[[Note#Heading|alias]]`, `[[folder/Note]]`, `[[folder/Note.md]]`, `![[Note]]`, and wikilinks inside YAML frontmatter strings.
+- **Markdown links & embeds:** `[text](Note.md)`, `[text](folder/Note.md)`, `[text](folder/My%20Note.md#Heading)`, `[text](<folder/My Note.md>)`, relative `../` paths, and `![alt](folder/Note.md)`.
+- Matching is case-insensitive.
+- Fenced code blocks (`` ``` `` / ``~~~``), inline code spans (`` `...` ``), and `%%...%%` comments are skipped.
+
+### Ambiguity, moves, and rollback
+- **Same-stem move:** only path-qualified links matching the old path are rewritten; stem-only wikilinks stay valid and untouched.
+- **Ambiguous old stem:** if more than one `.md` file shares the old stem, stem-only links are **not** rewritten and are reported under `ambiguous`; path-qualified links are still rewritten.
+- **Rollback:** all link updates are written first (atomically on filesystem) and the target note is moved last. If any write or the final move fails, earlier writes are restored in reverse order; if a rollback itself fails, `PartialOperationError` names the affected paths.
+- **REST adapter:** when `BacklinkIndex` is unavailable, candidates come from a bounded scan (first 500 `.md` notes) with a warning logged.
+- **Permissions:** `MOVE_NOTE` and `RENAME_NOTE` remain **admin-only** in `permissions.py` (covering rewrites across other notes).
+
+

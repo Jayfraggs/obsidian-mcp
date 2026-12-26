@@ -26,6 +26,8 @@ All paths are vault-relative and must resolve inside the configured vault. Opera
 
 Filesystem note writes go through `atomic_write_text` (`obsidian_mcp.vault.atomic_io`): hidden non-`.md` temp file in the same directory, flush + `os.fsync`, mode preservation, `os.replace` with `PermissionError` retry/backoff (for Windows file locks), and cleanup on failure. Existing CRLF/LF line endings are preserved on write (new files use LF). Mutating `VaultService` calls accept optional `expected_version` (SHA-256 token returned by `read_note`) to raise `ConflictError` on stale writes, and serialize read-modify-write sequences with per-path `RLock`s (`PathLockRegistry`).
 
+`move_note` and `rename_note` rewrite incoming wikilinks, embeds, and Markdown links by default (`update_links=True`) via `obsidian_mcp.vault.links`, skip notes matching `exception_rules`, leave ambiguous stem-only links untouched, support `dry_run=True`, and roll back prior edits on failure. `BacklinkIndex` (`_INDEX_VERSION = 2`) indexes internal `.md` Markdown links alongside wikilinks.
+
 ## Testing
 
 Tests live under `_test_` and cover path safety, metadata extraction, the service layer, and tool registration behavior.

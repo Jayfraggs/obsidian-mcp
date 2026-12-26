@@ -341,3 +341,24 @@
 
 - Updated `DOCS/tools-reference.md`, `DOCS/features/core-mcp-tools.md`, and `DOCS/features/ADAPTER_INTEGRATION.md`.
 
+
+## 2026-12-26 - Link-Aware Rename and Move (Prompt 03)
+
+### Investigation
+
+- Confirmed `VaultService.rename_note`/`move_note` only moved the file and updated the index (no link rewriting).
+- Confirmed `BacklinkIndex` only indexed wikilinks (`\[\[([^\]|#]+)`) — extended `_extract_link_stems` with internal `.md` Markdown links and bumped `_INDEX_VERSION` to `2`.
+- Confirmed `MOVE_NOTE` and `RENAME_NOTE` are admin-only in `permissions.py` (tested by `_test_/unit/test_permissions.py`).
+
+### Code Changes
+
+- Added `src/obsidian_mcp/vault/links.py`: pure `rewrite_links_in_text` supporting wikilinks, embeds, aliases (incl. `\|`), `#heading`/`#^block`, path-qualified links, Markdown links with URL-encoding / angle brackets / relative `../` paths, and frontmatter wikilinks; skips fenced code blocks, inline code, and `%%...%%` comments; case-insensitive matching; ambiguity handling.
+- Updated `src/obsidian_mcp/vault/index.py` to index `.md` Markdown links (`_INDEX_VERSION = 2`).
+- Updated `src/obsidian_mcp/vault/service.py` (`move_note`, `rename_note`, `_move_with_links`, `_link_candidates`, `_rollback_edits`) and `src/obsidian_mcp/tools/core.py` (`update_links=True`, `dry_run=False`, `exception_rules`).
+- Added `_test_/unit/vault/test_links.py` and updated `test_move_and_rename_note` in `_test_/unit/vault/test_service.py` for the extended return dict.
+
+### Documentation
+
+- Updated `DOCS/tools-reference.md` and `DOCS/features/core-mcp-tools.md`.
+
+
