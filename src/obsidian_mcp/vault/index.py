@@ -106,7 +106,7 @@ class BacklinkIndex:
     All public methods are thread-safe.
     """
 
-    def __init__(self, vault_path: Path) -> None:
+    def __init__(self, vault_path: Path, *, on_change: Any = None) -> None:
         self._vault = vault_path.resolve()
         self._cache_path = _cache_path_for_vault(vault_path)
         self._lock = threading.Lock()
@@ -116,6 +116,7 @@ class BacklinkIndex:
         self._reverse: dict[str, set[str]] = {}
         self._observer: Any = None
         self._built = False
+        self._on_change = on_change
         # Debounce state
         self._dirty = False
         self._persist_timer: threading.Timer | None = None
@@ -367,6 +368,8 @@ class BacklinkIndex:
                 if not self._reverse.get(stem):
                     self._reverse.pop(stem, None)
         self._schedule_persist()
+        if self._on_change is not None:
+            self._on_change("remove", rel, None)
 
     def _add_file(self, abs_path: Path) -> None:
         if _is_excluded(abs_path, self._vault):
@@ -380,6 +383,8 @@ class BacklinkIndex:
             for stem in stems:
                 self._reverse.setdefault(stem, set()).add(rel)
         self._schedule_persist()
+        if self._on_change is not None:
+            self._on_change("update", rel, abs_path)
 
     def _update_file(self, abs_path: Path) -> None:
         if _is_excluded(abs_path, self._vault):
@@ -397,6 +402,8 @@ class BacklinkIndex:
                 for stem in stems:
                     self._reverse.setdefault(stem, set()).add(rel)
         self._schedule_persist()
+        if self._on_change is not None:
+            self._on_change("update", rel, abs_path)
 
     # ------------------------------------------------------------------ #
     # Helpers

@@ -59,6 +59,7 @@ from obsidian_mcp.vault.index import BacklinkIndex
 from obsidian_mcp.vault.links import rewrite_links_in_text
 from obsidian_mcp.vault.metadata import extract_note_metadata
 from obsidian_mcp.vault.paths import VaultPathResolver
+from obsidian_mcp.vault.search_index import SearchIndex, fts5_available
 
 logger = logging.getLogger("obsidian_mcp.vault.service")
 
@@ -212,6 +213,7 @@ class VaultService:
         adapter: ObsidianAdapter | None = None,
         *,
         delete_mode: str = "trash",
+        search_backend: str = "fts",
     ) -> None:
         self.resolver = VaultPathResolver(vault_path)
         self._vault_path = vault_path
@@ -222,26 +224,49 @@ class VaultService:
         if normalized_mode not in ("trash", "permanent"):
             raise ValueError(f"Unsupported delete_mode: {delete_mode!r}")
         self._delete_mode: str = normalized_mode
+        normalized_search = str(search_backend).lower()
+        if normalized_search not in ("fts", "fuzzy"):
+            raise ValueError(f"Unsupported search_backend: {search_backend!r}")
+        self._search_backend_requested = normalized_search
+        self._search_index: SearchIndex | None = None
+        if (
+            normalized_search == "fts"
+            and self._uses_local_filesystem()
+            and fts5_available()
+        ):
+            self._search_index = SearchIndex(vault_path)
         self._file_list_cache: tuple[list[str], float] | None = None
-        self._index = BacklinkIndex(vault_path)
+        self._index = BacklinkIndex(vault_path, on_change=self._on_file_change)
         self._locks = PathLockRegistry()
+
+    def _on_file_change(self, kind: str, rel: str, abs_path: Path | None) -> None:
+        if self._search_index is None or not self._search_index.is_ready():
+            return
+        if kind == "remove":
+            self._search_index.remove_file(rel)
+        elif abs_path is not None:
+            self._search_index.update_file(abs_path)
 
     # ------------------------------------------------------------------ #
     # Lifecycle  (call from __main__.py around server.run())
     # ------------------------------------------------------------------ #
 
     def start(self) -> None:
-        """Build the backlink index and start the watchdog observer.
+        """Build the backlink (and optional FTS5 search) index and start the watchdog observer.
 
         Must be called once before serving MCP requests.
         """
         self._index.build()
+        if self._search_index is not None:
+            self._search_index.build()
         self._index.start()
         logger.info("VaultService started (index ready, watcher running)")
 
     def stop(self) -> None:
-        """Shut down the watchdog observer thread cleanly."""
+        """Shut down the watchdog observer thread and close the search index cleanly."""
         self._index.stop()
+        if self._search_index is not None:
+            self._search_index.close()
         logger.info("VaultService stopped")
 
     # ------------------------------------------------------------------ #
@@ -864,12 +889,27 @@ class VaultService:
         return self._adapter.list_folders()
 
     def search_notes(self, query: str, limit: int = 10) -> list[dict[str, Any]]:
-        """Search markdown notes using the adapter's fuzzy ranking."""
-        raw_results = self._adapter.search_notes(query, limit)
+        """Search markdown notes using the FTS5 index (when ready) or adapter fallback."""
+        if self._search_index is not None and self._search_index.is_ready():
+            raw_results = self._search_index.search(query, limit)
+        else:
+            raw_results = self._adapter.search_notes(query, limit)
         return [
             {"path": r.path, "score": r.score, "preview": r.preview}
             for r in raw_results
         ]
+
+    def search_index_status(self) -> dict[str, Any]:
+        """Return search backend status for ``vault_status``."""
+        if self._search_index is not None:
+            return self._search_index.status()
+        backend = "rest" if not self._uses_local_filesystem() else "fuzzy"
+        return {
+            "backend": backend,
+            "ready": False,
+            "note_count": None,
+            "last_updated": None,
+        }
 
     def find_backlinks(self, target_path: str) -> list[str]:
         """Return sorted paths that link to *target_path*.

@@ -44,6 +44,16 @@ class DeleteMode(StrEnum):
     PERMANENT = "permanent"
 
 
+class SearchBackend(StrEnum):
+    """Search index backend (``OBSIDIAN_MCP_SEARCH_BACKEND``).
+
+    fts     – persistent SQLite FTS5 index with automatic fuzzy fallback (default)
+    fuzzy   – per-query rapidfuzz scan (legacy behaviour)
+    """
+    FTS   = "fts"
+    FUZZY = "fuzzy"
+
+
 _VAULT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,47}$")
 
 
@@ -189,6 +199,10 @@ class ObsidianMCPSettings(BaseSettings):
     delete_mode: DeleteMode = Field(
         default=DeleteMode.TRASH,
         description="Note deletion mode: 'trash' (move to .trash/, default) or 'permanent'.",
+    )
+    search_backend: SearchBackend = Field(
+        default=SearchBackend.FTS,
+        description="Search backend: 'fts' (SQLite FTS5 with fallback, default) or 'fuzzy'.",
     )
 
     # ── Web UI ────────────────────────────────────────────────────────

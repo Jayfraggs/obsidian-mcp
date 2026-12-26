@@ -34,13 +34,23 @@ logger = get_logger("registry")
 VaultFactory = Callable[[VaultConfig], VaultService]
 
 
-def build_vault_service(cfg: VaultConfig, *, delete_mode: str = "trash") -> VaultService:
+def build_vault_service(
+    cfg: VaultConfig,
+    *,
+    delete_mode: str = "trash",
+    search_backend: str = "fts",
+) -> VaultService:
     """Default factory: pick the adapter from the vault's *own* settings."""
     from obsidian_mcp.adapters import AutoAdapter  # local import: avoids a cycle at import time
 
     adapter = AutoAdapter.from_settings(cfg)   # VaultConfig exposes the attributes it reads
     logger.info("Vault %r: adapter %s", cfg.name, adapter.backend_name)
-    return VaultService(cfg.path, adapter=adapter, delete_mode=delete_mode)
+    return VaultService(
+        cfg.path,
+        adapter=adapter,
+        delete_mode=delete_mode,
+        search_backend=search_backend,
+    )
 
 
 class VaultRegistry:
@@ -215,6 +225,8 @@ class VaultRegistry:
                 info["file_count"] = len(svc.list_files())
             except Exception as exc:  # pragma: no cover - adapter specific
                 info["error"] = f"{type(exc).__name__}: {exc}"
+            if hasattr(svc, "search_index_status"):
+                info["search_index"] = svc.search_index_status()
         return info
 
     def list(self) -> list[dict[str, Any]]:

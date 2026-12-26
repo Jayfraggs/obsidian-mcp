@@ -39,7 +39,7 @@ def test_soft_delete_and_restore_round_trip_with_orphans(tmp_path: Path) -> None
         # .trash is invisible to list_files, search_notes, and BacklinkIndex
         assert "Projects/Target.md" not in svc.list_files()
         assert all(".trash" not in f for f in svc.list_files())
-        assert svc.search_notes("Target") == [{"path": "Linker.md", "score": 100.0, "preview": "See [[Target]]\n"}]
+        assert [r["path"] for r in svc.search_notes("Target")] == ["Linker.md"]
         assert svc.find_backlinks("Projects/Target.md") == ["Linker.md"]
 
         # list_trash reports the trashed file

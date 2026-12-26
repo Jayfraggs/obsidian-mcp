@@ -133,6 +133,32 @@ a human-readable `title` and MCP `ToolAnnotations` via `AnnotatedToolServer`
 Adding a new tool without registering it in `TOOL_ACTION_MAP` raises `KeyError` at
 server startup and fails `_test_/unit/tools/test_annotations.py` in CI.
 
+## Search index (`OBSIDIAN_MCP_SEARCH_BACKEND`)
+
+On local filesystem vaults, `search_notes` defaults to a persistent SQLite FTS5
+index (`OBSIDIAN_MCP_SEARCH_BACKEND=fts`, stored beside the backlink cache in
+`<tempdir>/obsidian-mcp/<slug>-<hash8>.fts.sqlite3`, WAL mode). Set
+`OBSIDIAN_MCP_SEARCH_BACKEND=fuzzy` for the legacy per-query `rapidfuzz` scan.
+
+- **Incremental & shared watcher:** stat-scans `(mtime_ns, size)` on startup and
+  reuses `BacklinkIndex`'s single watchdog observer for live updates. Excludes
+  `.obsidian`, `.trash`, and atomic temp files.
+- **Query handling:** supports quoted phrases (`"exact phrase"`) and prefix
+  wildcards (`proj*`); neutralizes FTS operators (`:`, `-`, `^`, unbalanced quotes).
+  Zero-hit queries fall back to `rapidfuzz` over cached titles/paths only.
+- **Scoring:** `bm25()` with weights `title=10, headings=4, tags=3, body=1`,
+  normalised monotonically to `[50, 100)` via `round(50.0 + 50.0 * mag / (mag + 1.0), 2)`
+  so matches stay positive even in 1–2 note corpora where IDF collapses.
+- **Fallback & recovery:** automatically falls back to fuzzy when FTS5 is missing;
+  corrupt/locked DBs are deleted and rebuilt once with a warning log. REST adapter
+  continues using Obsidian's `/search/simple/`.
+- **Observability:** `vault_status` includes a `search_index` summary
+  (`backend`, `ready`, `note_count`, `last_updated`).
+- **Benchmark** (`_test_/bench/bench_search.py`, synthetic notes, Linux / Py 3.12):
+  - `n=1000`: build `638.5 ms` | fuzzy p50 `263.6 ms` / p95 `281.1 ms` | FTS5 p50 `0.14 ms` / p95 `2.21 ms`
+  - `n=5000`: build `6781.5 ms` | fuzzy p50 `1369.6 ms` / p95 `1394.5 ms` | FTS5 p50 `0.15 ms` / p95 `9.87 ms`
+
+
 
 
 

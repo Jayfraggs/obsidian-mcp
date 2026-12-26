@@ -50,7 +50,11 @@ def register_core_tools(
     else:
         if settings.vault_path is None:
             raise ConfigurationError("OBSIDIAN_MCP_VAULT_PATH must be set.")
-        service = VaultService(settings.vault_path, delete_mode=settings.delete_mode)
+        service = VaultService(
+            settings.vault_path,
+            delete_mode=settings.delete_mode,
+            search_backend=settings.search_backend,
+        )
     # Excalidraw drawings are JSON the LLM routinely gets subtly wrong; route writes
     # to them through the validating/repairing path instead of straight to disk.
     excalidraw = ExcalidrawService(service)
