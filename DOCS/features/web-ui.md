@@ -71,4 +71,18 @@
 | `prefers-reduced-motion` | Medium | Pass | Global rule in `shell.css` + palette rule in `components.css` |
 | Mobile `390px` horizontal overflow guard & `44px` touch targets | Medium | Fixed | Added `overflow-x: clip` at `<=520px`; `44px` targets already present at `<=900px` |
 | Token contrast pairs (light & dark) | High | Pass | All measured pairs `5.28:1`–`17.97:1` |
-| Verification scope | Note | Automated | Static/API/Node/pytest checks verified in headless Linux CI environment. Visual browser screenshots & screen-reader walkthroughs were **not** run in this environment (no Playwright/screen reader installed) and are not claimed as tested. |
+| Verification scope | Note | Automated + Playwright | Static/API/Node/pytest + headless Chromium/Playwright visual verification (`1440×900` light/dark + `390×844` mobile) completed: 0 console errors, 0 page errors, 0 external/CDN requests, 0 HTTP ≥400 errors, `icon.png` loaded (`96×96`), mobile `scrollWidth = 390 = innerWidth`. Caught and fixed 3 visual bugs (missing SVG sprite icons `note`/`vaults`/`home`/`info`/`check`/`clock`, mobile 390px topbar vault-select overlap, and focus ring box on programmatic `h1`/`h2` focus). Live screen-reader (AT) walkthroughs were **not** run in this environment. |
+
+## Screenshots (`DOCS/images/`)
+Captured via headless Chromium/Playwright against a seeded two-vault demo server (`Work` + `Personal`, 5 markdown notes, 3 unresolved links, 1 `.trash/` note, 6 SQLite activity events):
+- `01_overview_light.png` / `02_overview_dark.png` — Overview (desktop light & dark)
+- `03_notes_light.png` — Notes (folder tree, breadcrumbs, editor, Open in Obsidian)
+- `04_search_light.png` — Search (highlighted snippets & score badges)
+- `05_graph_light.png` — Relationship Graph (interactive SVG with pan/zoom)
+- `06_vaults_light.png` — Vault Manager (multi-vault cards, masked key hint, add card)
+- `07_permissions_light.png` — Permissions (profile cards, blocked banner, grouped tool chips)
+- `08_plugins_workbench_light.png` — Plugin Workbench (declarative form & grouped tool list)
+- `09_activity_light.png` — Activity Log (live feed, filters, Restore button)
+- `10_command_palette_dark.png` — Command Palette (`Ctrl+K`, dark mode)
+- `11_mobile_overview_390.png` — Overview at `390×844` mobile (`scrollWidth = 390`, no overlap)
+- `12_review_links_light.png` — Review Links (unresolved wikilinks table)

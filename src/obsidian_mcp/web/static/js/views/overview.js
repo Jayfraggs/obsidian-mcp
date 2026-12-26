@@ -70,9 +70,9 @@ function renderStats(data) {
 function renderQuickActions() {
   return `
     <div class="btn-row" style="margin-bottom:16px" aria-label="Quick actions">
-      <button type="button" class="btn-primary" data-quick="new-note">${icon("note")}New note</button>
+      <button type="button" class="btn-primary" data-quick="new-note">${icon("file")}New note</button>
       <button type="button" data-quick="search">${icon("search")}Search vault</button>
-      <button type="button" data-quick="vaults">${icon("vaults")}${state.multi ? "Switch vault" : "Manage vaults"}</button>
+      <button type="button" data-quick="vaults">${icon("database")}${state.multi ? "Switch vault" : "Manage vaults"}</button>
     </div>`;
 }
 
@@ -91,7 +91,7 @@ function renderEmptyVaultBanner(data) {
   if (data.index?.ready && data.note_count === 0) {
     return `
       <div class="card">
-        <div class="card-title">${icon("note")}Empty vault</div>
+        <div class="card-title">${icon("file")}Empty vault</div>
         <p class="hint" style="margin-bottom:10px">No markdown notes were found in this vault yet. Create your first note to populate the index.</p>
         <button type="button" class="btn-primary btn-sm" data-quick="new-note">Create first note</button>
       </div>`;

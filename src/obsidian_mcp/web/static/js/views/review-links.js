@@ -49,7 +49,7 @@ export function initReviewLinksView() {
           const sources = (item.sources || [])
             .map(
               (src) =>
-                `<button type="button" class="btn-sm" data-open-note="${escapeHtml(src)}" title="Open ${escapeHtml(src)}">${icon("note")}${escapeHtml(src)}</button>`
+                `<button type="button" class="btn-sm" data-open-note="${escapeHtml(src)}" title="Open ${escapeHtml(src)}">${icon("file")}${escapeHtml(src)}</button>`
             )
             .join(" ");
           return `

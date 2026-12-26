@@ -151,7 +151,7 @@ export function initVaultsView() {
 
     const addCard = `
       <button type="button" class="card" id="add-vault-card" style="border-style:dashed;border-width:2px;background:transparent;min-height:140px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);cursor:pointer">
-        ${icon("vaults")}
+        ${icon("database")}
         <span style="font-weight:600;color:var(--ink)">Add another vault</span>
         <span class="hint">Register a local folder with its own REST API key and port.</span>
       </button>`;

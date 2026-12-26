@@ -39,7 +39,7 @@ export function initCommandPalette() {
       group: "Go to",
       label,
       sub: `#/${id}`,
-      iconId: id === "overview" ? "home" : id === "review-links" ? "link" : id === "permissions" ? "shield" : id === "vaults" ? "vaults" : id === "activity" ? "activity" : id === "settings" ? "settings" : id === "docs" ? "book" : id === "graph" ? "graph" : id === "search" ? "search" : id === "notes" ? "note" : "plug",
+      iconId: id === "overview" ? "home" : id === "review-links" ? "link" : id === "permissions" ? "shield" : id === "vaults" ? "database" : id === "activity" ? "activity" : id === "settings" ? "settings" : id === "docs" ? "book" : id === "graph" ? "graph" : id === "search" ? "search" : id === "notes" ? "file" : "plug",
       run: () => navigate(id),
     }));
 
@@ -125,7 +125,7 @@ export function initCommandPalette() {
             group: "Actions",
             label: `Switch vault to ${v.name}`,
             sub: v.path || "",
-            iconId: "vaults",
+            iconId: "database",
             run: async () => {
               try {
                 await PUT("/api/vaults/active", { name: v.name });
@@ -146,7 +146,7 @@ export function initCommandPalette() {
       group: "Recent",
       label: r.label || r.id,
       sub: r.kind === "note" ? r.id : r.hash || "",
-      iconId: r.kind === "note" ? "note" : "clock",
+      iconId: r.kind === "note" ? "file" : "clock",
       run: () => {
         if (r.kind === "note") {
           navigate("notes");
@@ -184,7 +184,7 @@ export function initCommandPalette() {
             group: "Notes",
             label: n.path,
             sub: n.snippet || "",
-            iconId: "note",
+            iconId: "file",
             run: async () => {
               navigate("notes");
               await window.__obsidianMcpLegacy?.readNote?.(n.path);

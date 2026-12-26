@@ -51,7 +51,7 @@ a:hover {
 }
 
 /* Global focus visibility */
-:is(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+:is(button, a, input, select, textarea, summary, [tabindex]:not(h1):not(h2)):focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -533,6 +533,31 @@ main {
   html, body {
     overflow-x: clip;
   }
+  .topbar {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .topbar-vault {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .topbar-vault select {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    font-size: 12px;
+    padding: 5px 6px;
+  }
+  .topbar-right {
+    margin-left: 0;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+  .profile-pill select {
+    max-width: 106px;
+    font-size: 12px;
+    padding: 5px 6px;
+  }
   .topbar-vault .vault-label,
   .profile-pill .profile-label {
     display: none;
@@ -542,6 +567,7 @@ main {
   }
   .cmd-trigger {
     flex: 0 0 44px;
+    min-width: 44px;
     justify-content: center;
     padding: 0;
   }
