@@ -86,9 +86,29 @@ def create_server(
         json_response=json_response,
         transport_security=transport_security,
     )
+    from obsidian_mcp.activity import ActivityLog
     from obsidian_mcp.tools.annotations import AnnotatedToolServer
 
-    annotated_raw = AnnotatedToolServer(server)
+    activity_log = (
+        ActivityLog(
+            settings.activity_db_path or None,
+            enabled=settings.activity_enabled,
+            retention_days=settings.activity_retention_days,
+            max_rows=settings.activity_max_rows,
+        )
+        if settings.activity_enabled
+        else None
+    )
+    vault_name_fn = (
+        (lambda: vault_registry.current_name())
+        if multi and vault_registry is not None
+        else (lambda: settings.default_vault or "default")
+    )
+    annotated_raw = AnnotatedToolServer(
+        server,
+        activity_log=activity_log,
+        vault_name_fn=vault_name_fn,
+    )
     registrar_server: Any = annotated_raw
     if multi and vault_registry is not None:
         from obsidian_mcp.tools.multivault import VaultAwareServer, register_vault_tools

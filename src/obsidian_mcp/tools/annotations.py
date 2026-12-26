@@ -186,17 +186,85 @@ def get_tool_annotations(tool_name: str) -> ToolAnnotations:
 
 
 class AnnotatedToolServer:
-    """Proxy around a FastMCP server that attaches ``title`` and ``annotations``."""
+    """Proxy around a FastMCP server that attaches ``title``, ``annotations``, and activity logging."""
 
-    def __init__(self, inner: Any) -> None:
+    def __init__(
+        self,
+        inner: Any,
+        *,
+        activity_log: Any | None = None,
+        vault_name_fn: Callable[[], str] | None = None,
+    ) -> None:
         self._inner = inner
+        self._activity_log = activity_log
+        self._vault_name_fn = vault_name_fn
 
     def tool(self, name: str, *args: Any, **kwargs: Any) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         if "annotations" not in kwargs:
             kwargs["annotations"] = get_tool_annotations(name)
         if "title" not in kwargs:
             kwargs["title"] = human_title(name)
-        return self._inner.tool(name, *args, **kwargs)
+        register = self._inner.tool(name, *args, **kwargs)
+        log = self._activity_log
+        if log is None:
+            return register
+
+        action_name = TOOL_ACTION_MAP[name].value
+        vault_fn = self._vault_name_fn
+
+        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            import functools
+            import time
+
+            from obsidian_mcp.activity import build_summary, extract_targets
+            from obsidian_mcp.errors import PermissionDeniedError
+
+            @functools.wraps(fn)
+            def wrapped(*f_args: Any, **f_kwargs: Any) -> Any:
+                started = time.perf_counter()
+                outcome = "ok"
+                result: Any = None
+                caught: BaseException | None = None
+                try:
+                    result = fn(*f_args, **f_kwargs)
+                    return result
+                except PermissionDeniedError as exc:
+                    outcome = "blocked"
+                    caught = exc
+                    raise
+                except BaseException as exc:
+                    outcome = "error"
+                    caught = exc
+                    raise
+                finally:
+                    elapsed_ms = (time.perf_counter() - started) * 1000.0
+                    vault_name = "default"
+                    if isinstance(result, dict) and isinstance(result.get("vault"), str):
+                        vault_name = result["vault"]
+                    elif isinstance(f_kwargs.get("vault"), str) and f_kwargs["vault"]:
+                        vault_name = f_kwargs["vault"]
+                    elif vault_fn is not None:
+                        try:
+                            vault_name = vault_fn() or "default"
+                        except Exception:
+                            vault_name = "default"
+                    try:
+                        log.record(
+                            vault=vault_name,
+                            tool=name,
+                            action=action_name,
+                            targets=extract_targets(f_kwargs),
+                            outcome=outcome,
+                            summary=build_summary(name, outcome, result, caught),
+                            duration_ms=elapsed_ms,
+                        )
+                    except Exception:
+                        pass
+
+            register(wrapped)
+            return fn
+
+        return decorator
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._inner, name)

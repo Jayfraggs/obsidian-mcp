@@ -239,6 +239,16 @@ class ObsidianMCPSettings(BaseSettings):
     http_port: int = Field(default=8000, ge=1, le=65535)
     http_path: str = Field(default="/mcp")
 
+    # ── Activity log (U02) ───────────────────────────────────────────
+    activity_enabled: bool = True
+    activity_retention_days: int = Field(default=30, ge=1)
+    activity_max_rows: int = Field(default=5000, ge=100)
+    activity_diffs: bool = Field(
+        default=False,
+        description="Opt-in activity diffs (off by default for privacy).",
+    )
+    activity_db_path: str = ""
+
     # ── Adapter ──────────────────────────────────────────────────────
     adapter_mode: AdapterMode = AdapterMode.AUTO
     adapter_api_key: str = Field(

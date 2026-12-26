@@ -5,6 +5,7 @@ import { initLegacyViews } from "./legacy.js";
 import { navigate, startRouter } from "./router.js";
 import { state, subscribe, updateState } from "./state.js";
 import { applyTheme, cycleTheme, getSavedTheme, icon, toast } from "./ui.js";
+import { initActivityView } from "./views/activity.js";
 
 function initShell() {
   // Theme toggle (light -> dark -> system)
@@ -97,4 +98,5 @@ function initShell() {
 
 initShell();
 initLegacyViews();
+initActivityView();
 startRouter();

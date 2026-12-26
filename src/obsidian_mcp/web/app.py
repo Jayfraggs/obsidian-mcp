@@ -218,6 +218,15 @@ def create_web_app(
     excalidraw = ExcalidrawService(vault)
     omnisearch = OmnisearchService(vault)
 
+    from obsidian_mcp.activity import ActivityLog
+
+    activity_log = ActivityLog(
+        settings.activity_db_path or None,
+        enabled=settings.activity_enabled,
+        retention_days=settings.activity_retention_days,
+        max_rows=settings.activity_max_rows,
+    )
+
     # Live state (mutable within process)
     _state: dict[str, Any] = {
         "profile": settings.permission_profile,
@@ -457,6 +466,48 @@ def create_web_app(
     def update_permission_profile(req: ProfileUpdateRequest):
         _state["profile"] = req.profile
         return _perm().summary()
+
+    # ── Activity log (U02) ────────────────────────────────────────────
+
+    @app.get("/api/activity")
+    def list_activity(
+        limit: int = Query(default=50, ge=1, le=200),
+        before_id: int | None = Query(default=None),
+        since_id: int | None = Query(default=None),
+        vault_name: str | None = Query(default=None, alias="vault"),
+        outcome: str | None = Query(default=None),
+        tool: str | None = Query(default=None),
+        q: str | None = Query(default=None),
+    ):
+        return {
+            "enabled": activity_log.enabled,
+            "events": activity_log.query(
+                limit=limit,
+                before_id=before_id,
+                since_id=since_id,
+                vault=vault_name or None,
+                outcome=outcome or None,
+                tool=tool or None,
+                text=q or None,
+            ),
+        }
+
+    @app.get("/api/activity/summary")
+    def activity_summary(vault_name: str | None = Query(default=None, alias="vault")):
+        return activity_log.summary(vault=vault_name or None)
+
+    @app.delete("/api/activity")
+    def clear_activity(vault_name: str | None = Query(default=None, alias="vault")):
+        _require(PermissionAction.SETTINGS_UPDATE_ADAPTER_KEY)
+        deleted = activity_log.clear(vault=vault_name or None)
+        return {"cleared": True, "deleted": deleted}
+
+    class RestoreActivityRequest(BaseModel):
+        trash_path: str
+
+    @app.post("/api/activity/restore")
+    def restore_from_activity(req: RestoreActivityRequest):
+        return _call(PermissionAction.RESTORE_NOTE, vault.restore_note, req.trash_path)
 
     # ── Notes ─────────────────────────────────────────────────────────
 
