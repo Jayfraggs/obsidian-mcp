@@ -6,11 +6,21 @@ import json
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from obsidian_mcp.auth import (
+    build_allowed_hosts,
+    generate_token,
+    is_host_allowed,
+    is_origin_allowed,
+    mask_secret,
+    parse_extra_hosts,
+    redact_secrets,
+    verify_bearer_token,
+)
 from obsidian_mcp.config import ObsidianMCPSettings
 from obsidian_mcp.errors import ApplicationError, PermissionDeniedError
 from obsidian_mcp.knowledge.service import KnowledgeService
@@ -132,6 +142,8 @@ def create_web_app(
     settings: ObsidianMCPSettings,
     vault_service: VaultService | None = None,
     vault_registry: Any | None = None,
+    *,
+    auth_token: str | None = None,
 ) -> FastAPI:
     """Build the web UI.
 
@@ -141,6 +153,56 @@ def create_web_app(
     """
     app = FastAPI(title="Obsidian MCP")
     multi = vault_registry is not None and len(vault_registry) > 1
+    effective_token = (
+        auth_token.strip()
+        if auth_token is not None and auth_token.strip()
+        else (settings.auth_token.strip() or generate_token())
+    )
+    allowed_hosts = build_allowed_hosts(
+        settings.web_host,
+        parse_extra_hosts(settings.allowed_hosts),
+    )
+
+    @app.middleware("http")
+    async def _security_middleware(request: Request, call_next: Any) -> Any:
+        if not is_host_allowed(request.headers.get("host"), allowed_hosts):
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "detail": {
+                        "code": "invalid_host",
+                        "message": "Forbidden Host header.",
+                    }
+                },
+            )
+        if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+            if not is_origin_allowed(request.headers.get("origin"), allowed_hosts):
+                return JSONResponse(
+                    status_code=403,
+                    content={
+                        "detail": {
+                            "code": "invalid_origin",
+                            "message": "Cross-origin state-changing request rejected.",
+                        }
+                    },
+                )
+        if request.url.path.startswith("/api/"):
+            if not verify_bearer_token(request.headers.get("authorization"), effective_token):
+                return JSONResponse(
+                    status_code=401,
+                    headers={"WWW-Authenticate": "Bearer"},
+                    content={
+                        "detail": {
+                            "code": "unauthorized",
+                            "message": "Missing or invalid bearer token.",
+                        }
+                    },
+                )
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        return response
 
     if vault_service is not None:
         vault = vault_service
@@ -247,7 +309,8 @@ def create_web_app(
             if hasattr(vault, "_adapter"):
                 adapter_name = type(vault._adapter).__name__
         except Exception as exc:          # active vault could not start (e.g. REST-only, Obsidian closed)
-            adapter_name, vault_error = "unavailable", str(exc)
+            adapter_name = "unavailable"
+            vault_error = redact_secrets(str(exc), [_state["adapter_key"], effective_token])
         view = _adapter_view(None)
         out = {
             "server_name": settings.server_name,
@@ -270,14 +333,13 @@ def create_web_app(
 
     @app.get("/api/settings/adapter")
     def get_adapter_settings(vault_name: str | None = Query(default=None, alias="vault")):
-        """Return a vault's adapter config (key masked)."""
+        """Return a vault's adapter config (key write-only: never revealed or length-leaked)."""
         view = _adapter_view(vault_name)
-        key = view["key"]
-        masked = ("*" * (len(key) - 4) + key[-4:]) if len(key) > 4 else ("*" * len(key))
+        masked = mask_secret(view["key"])
         return {
             "vault": view["vault"],
-            "key_set": bool(key),
-            "key_preview": masked if key else "",
+            "set": masked["set"],
+            "hint": masked["hint"],
             "host": view["host"],
             "port": view["port"],
             "mode": view["mode"],
@@ -303,17 +365,26 @@ def create_web_app(
                 raise HTTPException(status_code=400, detail={
                     "code": "invalid_vault_settings", "message": str(exc)}) from exc
             _persist_vaults_env(vault_registry.configs())
-            return {"saved": True, "vault": updated.name, "key_set": bool(updated.adapter_api_key),
-                    "host": updated.adapter_host, "port": updated.adapter_port}
+            masked = mask_secret(updated.adapter_api_key)
+            return {
+                "saved": True,
+                "vault": updated.name,
+                "set": masked["set"],
+                "hint": masked["hint"],
+                "host": updated.adapter_host,
+                "port": updated.adapter_port,
+            }
         new_key = _state["adapter_key"] if req.api_key is None else req.api_key
         _state["adapter_key"]  = new_key
         _state["adapter_host"] = req.host
         _state["adapter_port"] = req.port
         # Persist to .env (best-effort)
         _persist_adapter_env(new_key, req.host, req.port)
+        masked = mask_secret(new_key)
         return {
             "saved": True,
-            "key_set": bool(new_key),
+            "set": masked["set"],
+            "hint": masked["hint"],
             "host": req.host,
             "port": req.port,
         }
@@ -333,7 +404,11 @@ def create_web_app(
             return {"vault": view["vault"], "reachable": reachable,
                     "reason": "OK" if reachable else "Connection refused."}
         except Exception as exc:
-            return {"vault": view["vault"], "reachable": False, "reason": str(exc)}
+            return {
+                "vault": view["vault"],
+                "reachable": False,
+                "reason": redact_secrets(str(exc), [view["key"], effective_token]),
+            }
 
     # ── AI Rules ──────────────────────────────────────────────────────
 

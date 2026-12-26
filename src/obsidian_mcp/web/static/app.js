@@ -21,13 +21,46 @@ function toast(msg, type = "info", ms = 3200) {
   _toastTimer = setTimeout(() => $toast.classList.remove("show"), ms);
 }
 
+// ── Auth token (fragment → sessionStorage, never sent in HTTP URL) ─
+const _TOKEN_KEY = "obsidian_mcp_token";
+(function captureFragmentToken() {
+  const hash = window.location.hash || "";
+  if (!hash) return;
+  const params = new URLSearchParams(hash.slice(1));
+  const tok = params.get("token");
+  if (tok) {
+    sessionStorage.setItem(_TOKEN_KEY, tok);
+    params.delete("token");
+    const rest = params.toString();
+    const clean = window.location.pathname + window.location.search + (rest ? `#${rest}` : "");
+    window.history.replaceState(null, "", clean);
+  }
+})();
+
+function getAuthToken() {
+  return sessionStorage.getItem(_TOKEN_KEY) || "";
+}
+
 // ── HTTP helpers ───────────────────────────────────────────────────
 async function api(url, opts = {}) {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...opts,
-  });
-  const data = await res.json();
+  const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+  const token = getAuthToken();
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  const res = await fetch(url, { ...opts, headers });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  if (res.status === 401) {
+    const msg =
+      "Authentication required — open the tokenized URL printed by obsidian-mcp-web (/#token=…).";
+    toast(msg, "error", 8000);
+    throw new Error(msg);
+  }
   if (!res.ok) {
     const msg = data?.detail?.message || data?.detail || "Request failed";
     throw new Error(msg);
@@ -575,10 +608,10 @@ async function loadPermissions() {
 async function loadAdapterSettings() {
   const s = await GET("/api/settings/adapter" + vaultQS());
   const keyInput = document.getElementById("adapter-key");
-  adapterKeySet = !!s.key_set;
+  adapterKeySet = !!s.set;
   keyInput.value = "";                         // never carry one vault's typed key over to another
-  keyInput.placeholder = s.key_set
-    ? `Key set (${s.key_preview}) — leave empty to keep`
+  keyInput.placeholder = s.set
+    ? `Key set (${s.hint}) — enter a new key to replace`
     : "Paste your REST API key here…";
   document.getElementById("adapter-host").value = s.host;
   document.getElementById("adapter-port").value = s.port;

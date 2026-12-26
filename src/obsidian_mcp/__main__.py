@@ -157,18 +157,52 @@ def main() -> None:
 def web_main() -> None:
     """Run the local Web UI HTTP server."""
     try:
+        import webbrowser
+
         import uvicorn
 
+        from obsidian_mcp.auth import generate_token, is_loopback_host, validate_bind_host
         from obsidian_mcp.web.app import create_web_app
 
+        args = set(sys.argv[2:])
         settings, vault_service, registry, logger = _load_runtime()
+        allow_remote = settings.allow_remote or ("--allow-remote" in args)
+        open_browser = "--open" in args
+        token = settings.auth_token.strip() or generate_token()
+
+        validate_bind_host(
+            settings.web_host,
+            auth_enabled=bool(token),
+            allow_remote=allow_remote,
+        )
+        if not is_loopback_host(settings.web_host):
+            logger.warning(
+                "Web UI binding to non-loopback host %s with --allow-remote enabled. "
+                "Keep the bearer token private and prefer a TLS reverse proxy.",
+                settings.web_host,
+            )
+
         logger.info("Building backlink index and starting watcher …")
         vault_service.start()
         logger.info("Web UI starting at http://%s:%s", settings.web_host, settings.web_port)
 
+        display_host = (
+            "127.0.0.1" if settings.web_host in ("0.0.0.0", "") else settings.web_host
+        )
+        url = f"http://{display_host}:{settings.web_port}/#token={token}"
+        # Print once directly to stdout — never emit the token via logging handlers.
+        print(f"\nOpen Web UI: {url}\n", flush=True)
+        if open_browser:
+            webbrowser.open(url)
+
         try:
             uvicorn.run(
-                create_web_app(settings, vault_service=vault_service, vault_registry=registry),
+                create_web_app(
+                    settings,
+                    vault_service=vault_service,
+                    vault_registry=registry,
+                    auth_token=token,
+                ),
                 host=settings.web_host,
                 port=settings.web_port,
                 log_level=settings.log_level.value.lower(),

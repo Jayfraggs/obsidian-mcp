@@ -13,12 +13,20 @@ from obsidian_mcp.vault.registry import VaultRegistry, VaultRouter
 from obsidian_mcp.vault.service import VaultService
 from obsidian_mcp.web.app import create_web_app
 
+_TOKEN = "multi-vault-test-token"
+_BASE = "http://127.0.0.1:8765"
+
+
+def _make_client(app) -> TestClient:
+    return TestClient(app, base_url=_BASE, headers={"Authorization": f"Bearer {_TOKEN}"})
+
 
 @pytest.fixture()
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Two vaults with distinct REST keys; cwd is a scratch dir so .env writes are isolated."""
     work, personal = tmp_path / "Work", tmp_path / "Personal"
-    work.mkdir(); personal.mkdir()
+    work.mkdir()
+    personal.mkdir()
     monkeypatch.chdir(tmp_path)
     for k in ("OBSIDIAN_MCP_VAULT_PATH", "OBSIDIAN_MCP_VAULTS"):
         monkeypatch.delenv(k, raising=False)
@@ -30,7 +38,9 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     settings = ObsidianMCPSettings(vaults=spec, _env_file=None)
     registry = VaultRegistry(settings.vaults, default=settings.default_vault)
     registry.start_default()
-    client = TestClient(create_web_app(settings, vault_service=VaultRouter(registry), vault_registry=registry))
+    client = _make_client(
+        create_web_app(settings, vault_service=VaultRouter(registry), vault_registry=registry, auth_token=_TOKEN)
+    )
     yield client, registry, tmp_path
     registry.stop_all()
 
@@ -73,8 +83,8 @@ def test_each_vault_has_its_own_rest_settings(env) -> None:
     client, _, _ = env
     w = client.get("/api/settings/adapter?vault=work").json()
     p = client.get("/api/settings/adapter?vault=personal").json()
-    assert (w["vault"], w["key_set"], w["port"], w["key_preview"]) == ("work", True, 27123, "*********1234")
-    assert (p["vault"], p["key_set"], p["port"]) == ("personal", False, 27125)
+    assert (w["vault"], w["set"], w["port"], w["hint"]) == ("work", True, 27123, "••••1234")
+    assert (p["vault"], p["set"], p["port"]) == ("personal", False, 27125)
     assert client.get("/api/settings/adapter").json()["vault"] == "work"      # defaults to active
     assert client.get("/api/settings/adapter?vault=zzz").status_code == 404
 
@@ -148,22 +158,23 @@ def test_saved_key_takes_effect_by_resetting_that_vaults_service(env) -> None:
 def test_single_vault_mode_is_unchanged_and_hides_the_switcher(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     settings = ObsidianMCPSettings(vault_path=tmp_path, adapter_api_key="SINGLE-KEY-1111", _env_file=None)
-    client = TestClient(create_web_app(settings))
+    client = _make_client(create_web_app(settings, auth_token=_TOKEN))
     v = client.get("/api/vaults").json()
     assert v["multi"] is False and len(v["vaults"]) == 1 and v["vaults"][0]["rest_key_set"] is True
     assert client.put("/api/vaults/active", json={"name": "x"}).status_code == 400
     # legacy behaviour: "" clears, null keeps
     client.put("/api/settings/adapter", json={"api_key": None, "host": "127.0.0.1", "port": 27123})
-    assert client.get("/api/settings/adapter").json()["key_set"] is True
+    assert client.get("/api/settings/adapter").json()["set"] is True
     client.put("/api/settings/adapter", json={"api_key": "", "host": "127.0.0.1", "port": 27123})
-    assert client.get("/api/settings/adapter").json()["key_set"] is False
+    assert client.get("/api/settings/adapter").json()["set"] is False
     assert "vault" not in client.get("/api/status").json()
 
 
 def test_status_survives_an_unstartable_active_vault(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     a, b = tmp_path / "a", tmp_path / "b"
-    a.mkdir(); b.mkdir()
+    a.mkdir()
+    b.mkdir()
     settings = ObsidianMCPSettings(vaults=f"a={a};b={b}", _env_file=None)
 
     def factory(cfg):
@@ -173,7 +184,9 @@ def test_status_survives_an_unstartable_active_vault(tmp_path: Path, monkeypatch
 
     reg = VaultRegistry(settings.vaults, factory=factory)
     reg.start_default()
-    client = TestClient(create_web_app(settings, vault_service=VaultRouter(reg), vault_registry=reg))
+    client = _make_client(
+        create_web_app(settings, vault_service=VaultRouter(reg), vault_registry=reg, auth_token=_TOKEN)
+    )
     client.put("/api/vaults/active", json={"name": "b"})
     s = client.get("/api/status")
     assert s.status_code == 200 and s.json()["adapter"] == "unavailable" and "closed" in s.json()["vault_error"]

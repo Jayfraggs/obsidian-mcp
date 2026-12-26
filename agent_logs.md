@@ -446,6 +446,22 @@
 
 - Updated `DOCS/tools-reference.md` and `.env.example` with defaults, limits, and an explicit note that `.canvas` files were validated against spec rules in unit tests, not opened in a live Obsidian desktop client.
 
+## 2026-12-26 - Web UI Auth and Hardening (10)
+
+### Code Changes
+
+- Added reusable `src/obsidian_mcp/auth.py` (constant-time bearer token check, `generate_token`, `is_loopback_host`, `validate_bind_host`, `build_allowed_hosts`, `is_host_allowed`, `is_origin_allowed`, `mask_secret`, `redact_secrets`) designed for reuse in Prompt 12.
+- Added `OBSIDIAN_MCP_AUTH_TOKEN`, `OBSIDIAN_MCP_ALLOW_REMOTE`, and `OBSIDIAN_MCP_ALLOWED_HOSTS` in `config.py` / `.env.example`.
+- Hardened `src/obsidian_mcp/web/app.py`: Host allowlist (403), Origin check on state-changing requests (403), bearer token auth on `/api/*` (401 with `WWW-Authenticate: Bearer`), security headers (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`), write-only key masking (`{"set", "hint"}`), and secret redaction in error strings.
+- Updated `src/obsidian_mcp/web/static/app.js` to move `#token=` fragment to `sessionStorage`, strip it via `history.replaceState`, send `Authorization: Bearer`, display clear 401 guidance, and use `s.set`/`s.hint`.
+- Updated `web_main()` in `src/obsidian_mcp/__main__.py` to enforce `validate_bind_host`, support `--allow-remote` / `--open`, and print the tokenized URL once to stdout without logging it.
+- Noted honestly that `server_launcher.py` only starts the stdio MCP server (not the Web UI) and `setup_wizard.py` only writes web host/port to `.env`.
+- Updated `_test_/unit/web/test_app.py` and `_test_/unit/web/test_web_multi_vault.py`.
+
+### Documentation
+
+- Updated `DOCS/features/permissions-and-web-ui.md` with threat model, auth flow, and manual checklist.
+
 
 
 

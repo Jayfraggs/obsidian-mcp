@@ -217,6 +217,18 @@ class ObsidianMCPSettings(BaseSettings):
     # ── Web UI ────────────────────────────────────────────────────────
     web_host: str = "127.0.0.1"
     web_port: int = Field(default=8765, ge=1, le=65535)
+    auth_token: str = Field(
+        default="",
+        description="Optional bearer token override (OBSIDIAN_MCP_AUTH_TOKEN); random token generated if empty.",
+    )
+    allow_remote: bool = Field(
+        default=False,
+        description="Allow binding Web UI / HTTP server to a non-loopback host (requires auth token).",
+    )
+    allowed_hosts: str = Field(
+        default="",
+        description="Comma-separated extra Host header values allowed beyond loopback.",
+    )
 
     # ── Adapter ──────────────────────────────────────────────────────
     adapter_mode: AdapterMode = AdapterMode.AUTO
