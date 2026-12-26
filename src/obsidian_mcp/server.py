@@ -43,6 +43,12 @@ def create_server(
     vault_service: VaultService | None = None,
     system_prompt: str | None = None,
     vault_registry: VaultRegistry | None = None,
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    streamable_http_path: str = "/mcp",
+    json_response: bool = False,
+    transport_security: Any | None = None,
 ) -> FastMCP:
     """Create and configure the MCP server instance.
 
@@ -74,6 +80,11 @@ def create_server(
         settings.server_name,
         instructions=instructions,
         icons=[_ICON] if _ICON is not None else None,
+        host=host,
+        port=port,
+        streamable_http_path=streamable_http_path,
+        json_response=json_response,
+        transport_security=transport_security,
     )
     from obsidian_mcp.tools.annotations import AnnotatedToolServer
 

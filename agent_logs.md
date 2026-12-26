@@ -475,6 +475,24 @@
 
 - Updated `DOCS/tools-reference.md` with URI encoding rules, caps, and client-support caveats.
 
+## 2026-12-26 - Streamable HTTP Transport (12)
+
+### Step 0 Findings
+
+- Verified `mcp` 1.30.0 `FastMCP.streamable_http_app()` supports `TransportSecuritySettings` with exact and `:*` port patterns for `allowed_hosts`/`allowed_origins`.
+- Verified `VaultRegistry._active` was process-global; verified stateful `StreamableHTTPSessionManager` runs tool handlers with `request_ctx.get().request.headers["mcp-session-id"]` pointing to the caller's session (whereas middleware `ContextVar` values are pinned to the `initialize` request).
+
+### Code Changes
+
+- Added `src/obsidian_mcp/http_transport.py` (`build_transport_security`, `create_http_mcp_app`) reusing `obsidian_mcp.auth` alongside SDK `TransportSecuritySettings`.
+- Updated `VaultRegistry` (`src/obsidian_mcp/vault/registry.py`) to isolate active vault per MCP session ID on Streamable HTTP while preserving global active vault for stdio/Web UI.
+- Added optional `--transport stdio|streamable-http`, `--host`, `--port`, `--path`, `--allow-remote` CLI flags and matching `OBSIDIAN_MCP_*` settings in `config.py` / `server.py` / `__main__.py`.
+- Added `_test_/unit/test_http_transport.py` verifying init/`tools/list`/`tools/call`, 401/403 checks, two-session vault isolation, and CLI defaults.
+
+### Documentation
+
+- Added `DOCS/features/streamable-http.md` and updated `.env.example` (explicitly noting external HTTP MCP clients were not live-tested and TLS must be terminated externally).
+
 
 
 

@@ -82,8 +82,32 @@ def _load_runtime():
     return settings, vault_service, None, logger
 
 
+def _parse_mcp_args(argv: list[str] | None = None):
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="obsidian-mcp",
+        description="Obsidian MCP server (stdio by default; optional authenticated streamable-http).",
+    )
+    parser.add_argument(
+        "--transport",
+        choices=("stdio", "streamable-http"),
+        default=None,
+        help="Transport protocol (default: stdio or OBSIDIAN_MCP_TRANSPORT).",
+    )
+    parser.add_argument("--host", default=None, help="Bind host for streamable-http (default: 127.0.0.1).")
+    parser.add_argument("--port", type=int, default=None, help="Bind port for streamable-http (default: 8000).")
+    parser.add_argument("--path", default=None, help="Endpoint path for streamable-http (default: /mcp).")
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Allow binding streamable-http to a non-loopback host (requires auth token).",
+    )
+    return parser.parse_args(argv)
+
+
 def main() -> None:
-    """Run the MCP stdio server (used by Claude Desktop and all MCP clients)."""
+    """Run the MCP server (stdio by default, or authenticated streamable-http)."""
     try:
         from obsidian_mcp.server import create_server
         from obsidian_mcp.tools.core import register_core_tools
@@ -91,7 +115,17 @@ def main() -> None:
         from obsidian_mcp.tools.plugins import register_plugin_tools
         from obsidian_mcp.web.app import _build_system_prompt, _load_rules
 
+        cli_argv = sys.argv[1:]
+        if cli_argv and cli_argv[0].lower() == "mcp":
+            cli_argv = cli_argv[1:]
+        args = _parse_mcp_args(cli_argv)
+
         settings, vault_service, registry, logger = _load_runtime()
+        transport = (args.transport or settings.transport or "stdio").strip().lower()
+        if transport not in ("stdio", "streamable-http"):
+            raise ValueError(
+                f"Unsupported transport {transport!r}. Expected 'stdio' or 'streamable-http'."
+            )
 
         rules = _load_rules()
         rule_count = len(
@@ -99,6 +133,65 @@ def main() -> None:
         )
         logger.info("Loaded %d vault rules.", rule_count)
         system_prompt = _build_system_prompt(rules)
+
+        if transport == "streamable-http":
+            import uvicorn
+
+            from obsidian_mcp.auth import generate_token, is_loopback_host, validate_bind_host
+            from obsidian_mcp.http_transport import build_transport_security, create_http_mcp_app
+
+            http_host = args.host or settings.http_host
+            http_port = args.port if args.port is not None else settings.http_port
+            http_path = args.path or settings.http_path
+            allow_remote = settings.allow_remote or bool(args.allow_remote)
+            token = settings.auth_token.strip() or generate_token()
+
+            validate_bind_host(http_host, auth_enabled=bool(token), allow_remote=allow_remote)
+            if not is_loopback_host(http_host):
+                logger.warning(
+                    "Streamable HTTP MCP binding to non-loopback host %s with --allow-remote enabled. "
+                    "Terminate TLS at a reverse proxy or tunnel; keep the bearer token private.",
+                    http_host,
+                )
+
+            transport_sec = build_transport_security(http_host)
+            server = create_server(
+                settings,
+                tool_registrars=(
+                    register_core_tools,
+                    register_knowledge_tools,
+                    register_plugin_tools,
+                ),
+                vault_service=vault_service,
+                system_prompt=system_prompt,
+                vault_registry=registry,
+                host=http_host,
+                port=http_port,
+                streamable_http_path=http_path,
+                transport_security=transport_sec,
+            )
+            http_app = create_http_mcp_app(server, settings, auth_token=token, host=http_host)
+
+            logger.info("Building backlink index and starting watcher …")
+            vault_service.start()
+            display_host = "127.0.0.1" if http_host in ("0.0.0.0", "") else http_host
+            logger.info("Streamable HTTP MCP ready at http://%s:%s%s", display_host, http_port, http_path)
+            # Print token once directly to stdout — never emit it via logging handlers.
+            print(
+                f"\nMCP Streamable HTTP: http://{display_host}:{http_port}{http_path}\n"
+                f"Authorization: Bearer {token}\n",
+                flush=True,
+            )
+            try:
+                uvicorn.run(
+                    http_app,
+                    host=http_host,
+                    port=http_port,
+                    log_level=settings.log_level.value.lower(),
+                )
+            finally:
+                vault_service.stop()
+            return
 
         server = create_server(
             settings,

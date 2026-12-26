@@ -57,8 +57,24 @@ def build_vault_service(
     )
 
 
+def _current_mcp_session_id() -> str | None:
+    """Return the active Streamable HTTP ``mcp-session-id`` header, or ``None`` (stdio / Web UI)."""
+    try:
+        from mcp.server.lowlevel.server import request_ctx
+
+        rc = request_ctx.get()
+        req = rc.request
+        if req is not None:
+            sid = req.headers.get("mcp-session-id")
+            if isinstance(sid, str) and sid.strip():
+                return sid.strip()
+    except (LookupError, ImportError, AttributeError):
+        return None
+    return None
+
+
 class VaultRegistry:
-    """Holds the configured vaults and tracks which one is active."""
+    """Holds the configured vaults and tracks which one is active (per MCP session on HTTP)."""
 
     def __init__(
         self,
@@ -73,6 +89,7 @@ class VaultRegistry:
         self._configs = {c.name.lower(): c for c in configs}
         self._factory: VaultFactory = factory or build_vault_service
         self._services: dict[str, VaultService] = {}
+        self._session_vaults: dict[str, str] = {}
         self._lock = threading.RLock()
         self._override: ContextVar[str | None] = ContextVar(f"obsidian_mcp_vault_{id(self)}", default=None)
         self._default = self.config(default).name if default else self._order[0]
@@ -106,18 +123,27 @@ class VaultRegistry:
 
     @property
     def active_name(self) -> str:
+        sid = _current_mcp_session_id()
+        if sid is not None:
+            with self._lock:
+                return self._session_vaults.get(sid, self._active)
         return self._active
 
     def set_active(self, name: str) -> VaultConfig:
         cfg = self.config(name)
+        sid = _current_mcp_session_id()
         with self._lock:
-            self._active = cfg.name
-        logger.info("Active vault is now %r", cfg.name)
+            if sid is not None:
+                self._session_vaults[sid] = cfg.name
+                logger.info("Active vault for session %s… is now %r", sid[:8], cfg.name)
+            else:
+                self._active = cfg.name
+                logger.info("Active vault is now %r", cfg.name)
         return cfg
 
     def current_name(self) -> str:
-        """The vault a call made *right now* would hit (per-call override, else active)."""
-        return self._override.get() or self._active
+        """The vault a call made *right now* would hit (per-call override, else session/active)."""
+        return self._override.get() or self.active_name
 
     @contextlib.contextmanager
     def use(self, name: str | None) -> Iterator[VaultConfig]:
@@ -215,7 +241,7 @@ class VaultRegistry:
             "name": cfg.name,
             "path": str(cfg.path),
             "description": cfg.description,
-            "active": cfg.name == self._active,
+            "active": cfg.name == self.active_name,
             "started": cfg.name in self._services,
             "rest_key_set": bool(cfg.adapter_api_key),
             "rest_host": cfg.adapter_host,

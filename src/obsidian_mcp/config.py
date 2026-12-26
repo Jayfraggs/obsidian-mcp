@@ -230,6 +230,15 @@ class ObsidianMCPSettings(BaseSettings):
         description="Comma-separated extra Host header values allowed beyond loopback.",
     )
 
+    # ── MCP Streamable HTTP transport (optional; default is stdio) ───
+    transport: str = Field(
+        default="stdio",
+        description="MCP transport: 'stdio' (default) or 'streamable-http'.",
+    )
+    http_host: str = Field(default="127.0.0.1")
+    http_port: int = Field(default=8000, ge=1, le=65535)
+    http_path: str = Field(default="/mcp")
+
     # ── Adapter ──────────────────────────────────────────────────────
     adapter_mode: AdapterMode = AdapterMode.AUTO
     adapter_api_key: str = Field(
