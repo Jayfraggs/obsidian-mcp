@@ -17,6 +17,8 @@ class ErrorCode(StrEnum):
     STRING_NOT_FOUND = "string_not_found"
     STRING_NOT_UNIQUE = "string_not_unique"
     VAULT_NOT_FOUND = "vault_not_found"
+    CONFLICT = "conflict"
+    PARTIAL_OPERATION_FAILED = "partial_operation_failed"
 
 
 class PublicErrorPayload(TypedDict):
@@ -145,4 +147,37 @@ class UnknownVaultError(ApplicationError):
         super().__init__(
             code=ErrorCode.VAULT_NOT_FOUND,
             message=f"Unknown vault {name!r}. Available vaults: {listing}.",
+        )
+
+
+class ConflictError(ApplicationError):
+    """Raised when a note changed on disk/server since the caller last read it."""
+
+    def __init__(
+        self,
+        path: str,
+        *,
+        expected_version: str,
+        actual_version: str | None,
+        internal_detail: str | None = None,
+    ) -> None:
+        actual = actual_version or "(missing)"
+        super().__init__(
+            code=ErrorCode.CONFLICT,
+            message=(
+                f"Conflict updating '{path}': expected version {expected_version}, "
+                f"but current version is {actual}. Re-read the note and retry."
+            ),
+            internal_detail=internal_detail,
+        )
+
+
+class PartialOperationError(ApplicationError):
+    """Raised when a multi-step vault operation succeeded only partially."""
+
+    def __init__(self, message: str, *, internal_detail: str | None = None) -> None:
+        super().__init__(
+            code=ErrorCode.PARTIAL_OPERATION_FAILED,
+            message=message,
+            internal_detail=internal_detail,
         )

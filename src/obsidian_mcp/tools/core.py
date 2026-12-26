@@ -65,31 +65,46 @@ def register_core_tools(
         return service.create_note(path, content)
 
     @server.tool("update_note")
-    def update_note(path: str, content: str):
+    def update_note(path: str, content: str, expected_version: str | None = None):
         """Replace the full content of a markdown note.
+
+        Pass ``expected_version`` (from ``read_note()["version"]``) to abort
+        with a ``ConflictError`` if the note changed since you read it.
 
         For Excalidraw diagrams (.excalidraw.md) use excalidraw_edit_diagram;
         content written here is validated and repaired, or rejected.
         """
         if is_drawing_path(path):
-            return excalidraw.write_raw(path, content, mode="update")
-        return service.update_note(path, content)
+            return excalidraw.write_raw(path, content, mode="update", expected_version=expected_version)
+        return service.update_note(path, content, expected_version=expected_version)
 
     @server.tool("append_note")
-    def append_note(path: str, content: str):
-        """Append content to a markdown note (not for .excalidraw.md drawings)."""
+    def append_note(path: str, content: str, expected_version: str | None = None):
+        """Append content to a markdown note (not for .excalidraw.md drawings).
+
+        Pass ``expected_version`` (from ``read_note()["version"]``) to guard
+        against concurrent edits.
+        """
         if is_drawing_path(path):
             return excalidraw.blocked_edit("append_note")
-        return service.append_note(path, content)
+        return service.append_note(path, content, expected_version=expected_version)
 
     @server.tool("str_replace_note")
-    def str_replace_note(path: str, old_str: str, new_str: str = ""):
+    def str_replace_note(
+        path: str,
+        old_str: str,
+        new_str: str = "",
+        expected_version: str | None = None,
+    ):
         """Replace one exact occurrence of old_str with new_str in a single note.
 
         Use this instead of update_note when changing a small part of a
         note — it avoids resending the entire note content and is safer:
         old_str must match the raw note content exactly and occur exactly
         once, or the call fails with an error rather than guessing.
+
+        Pass ``expected_version`` (from ``read_note()["version"]``) to guard
+        against concurrent edits.
 
         If old_str occurs more than once, add more surrounding context
         (e.g. a preceding heading or line) to make it unique before retrying.
@@ -98,7 +113,7 @@ def register_core_tools(
         """
         if is_drawing_path(path):
             return excalidraw.blocked_edit("str_replace_note")
-        return service.str_replace_note(path, old_str, new_str)
+        return service.str_replace_note(path, old_str, new_str, expected_version=expected_version)
 
     @server.tool("str_replace_vault")
     def str_replace_vault(
@@ -190,19 +205,19 @@ def register_core_tools(
         )
 
     @server.tool("delete_note")
-    def delete_note(path: str):
+    def delete_note(path: str, expected_version: str | None = None):
         """Delete a markdown note from the configured Obsidian vault."""
-        return service.delete_note(path)
+        return service.delete_note(path, expected_version=expected_version)
 
     @server.tool("move_note")
-    def move_note(source: str, destination: str):
+    def move_note(source: str, destination: str, expected_version: str | None = None):
         """Move a markdown note to another vault-relative path."""
-        return service.move_note(source, destination)
+        return service.move_note(source, destination, expected_version=expected_version)
 
     @server.tool("rename_note")
-    def rename_note(path: str, new_name: str):
+    def rename_note(path: str, new_name: str, expected_version: str | None = None):
         """Rename a markdown note within its current folder."""
-        return service.rename_note(path, new_name)
+        return service.rename_note(path, new_name, expected_version=expected_version)
 
     @server.tool("search_notes")
     def search_notes(query: str, limit: int = 10):

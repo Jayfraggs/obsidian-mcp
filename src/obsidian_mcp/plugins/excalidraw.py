@@ -640,7 +640,14 @@ class ExcalidrawService:
     # Guard for generic note tools
     # ------------------------------------------------------------------ #
 
-    def write_raw(self, path: str, content: str, *, mode: str = "create") -> dict[str, Any]:
+    def write_raw(
+        self,
+        path: str,
+        content: str,
+        *,
+        mode: str = "create",
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
         """Safely accept ``.excalidraw.md`` content written via ``create_note``/``update_note``.
 
         The content is parsed, repaired (inline labels → bound text, two-way
@@ -666,8 +673,11 @@ class ExcalidrawService:
             final = sc.build_drawing_file(stem, fixed)
         else:
             final = sc.rewrite_drawing_file(sc.ensure_plugin_frontmatter(content), fixed)
-        res = _slim(self._vault.update_note(path, final) if mode == "update"
-                    else self._vault.create_note(path, final))
+        res = _slim(
+            self._vault.update_note(path, final, expected_version=expected_version)
+            if mode == "update"
+            else self._vault.create_note(path, final)
+        )
         res.update(
             ok=True, repaired=changes,
             note=("Drawing was written through the generic note tool and normalised. "

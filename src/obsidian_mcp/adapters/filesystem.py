@@ -20,6 +20,12 @@ from shutil import move
 from rapidfuzz import fuzz
 
 from obsidian_mcp.errors import NoteAlreadyExistsError, NoteNotFoundError
+from obsidian_mcp.vault.atomic_io import (
+    atomic_write_text,
+    content_version,
+    decode_universal_newlines,
+    is_temp_file,
+)
 from obsidian_mcp.vault.paths import VaultPathResolver
 
 from .base import ObsidianAdapter, RawNote, RawSearchResult
@@ -37,7 +43,9 @@ _EXCLUDED_DIR_NAMES: frozenset[str] = frozenset({
 
 
 def _is_excluded(path: Path, vault_root: Path) -> bool:
-    """Return True if *path* is inside (or is) an excluded directory."""
+    """Return True if *path* is inside (or is) an excluded directory or is an atomic temp file."""
+    if is_temp_file(path):
+        return True
     try:
         rel = path.relative_to(vault_root)
     except ValueError:
@@ -66,24 +74,30 @@ class FilesystemAdapter(ObsidianAdapter):
                 content="",
                 exists=False,
             )
-        content = note_path.read_text(encoding="utf-8")
+        raw_bytes = note_path.read_bytes()
+        content = decode_universal_newlines(raw_bytes, encoding="utf-8")
         return RawNote(
             path=self.resolver.to_vault_relative(note_path),
             content=content,
+            version=content_version(raw_bytes),
         )
 
     def write_note(self, path: str, content: str) -> None:
         note_path = self.resolver.resolve_note_path(path)
-        note_path.parent.mkdir(parents=True, exist_ok=True)
-        note_path.write_text(content, encoding="utf-8")
+        atomic_write_text(note_path, content, encoding="utf-8", newline_policy="preserve")
         logger.debug("Wrote note: %s", path)
 
     def append_note(self, path: str, content: str) -> None:
         note_path = self.resolver.resolve_note_path(path)
         self._require_exists(note_path)
-        current = note_path.read_text(encoding="utf-8")
+        current = decode_universal_newlines(note_path.read_bytes(), encoding="utf-8")
         separator = "" if current.endswith("\n") or not current else "\n"
-        note_path.write_text(current + separator + content, encoding="utf-8")
+        atomic_write_text(
+            note_path,
+            current + separator + content,
+            encoding="utf-8",
+            newline_policy="preserve",
+        )
 
     def delete_note(self, path: str) -> None:
         note_path = self.resolver.resolve_note_path(path)

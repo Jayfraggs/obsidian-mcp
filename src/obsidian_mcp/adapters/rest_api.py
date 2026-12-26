@@ -15,7 +15,13 @@ from urllib.parse import quote
 
 import httpx
 
-from obsidian_mcp.errors import NoteAlreadyExistsError, NoteNotFoundError, VaultOperationError
+from obsidian_mcp.errors import (
+    NoteAlreadyExistsError,
+    NoteNotFoundError,
+    PartialOperationError,
+    VaultOperationError,
+)
+from obsidian_mcp.vault.atomic_io import content_version
 
 from .base import ObsidianAdapter, RawNote, RawSearchResult
 
@@ -26,7 +32,13 @@ _DEFAULT_PORT = 27123
 
 
 class RestApiAdapter(ObsidianAdapter):
-    """Adapter that proxies all vault I/O through the Obsidian REST API plugin."""
+    """Adapter that proxies all vault I/O through the Obsidian REST API plugin.
+
+    Concurrency note: the Obsidian Local REST API exposes neither file mtimes
+    nor conditional ``If-Match`` PUTs. Version checks therefore re-read the
+    note and compare its SHA-256 content hash immediately before writing, which
+    narrows — but cannot eliminate — the race window for concurrent edits.
+    """
 
     def __init__(
         self,
@@ -55,7 +67,11 @@ class RestApiAdapter(ObsidianAdapter):
         if resp.status_code == 404:
             return RawNote(path=path, content="", exists=False)
         self._raise_for_status(resp, path)
-        return RawNote(path=path, content=resp.text)
+        return RawNote(
+            path=path,
+            content=resp.text,
+            version=content_version(resp.content),
+        )
 
     def write_note(self, path: str, content: str) -> None:
         resp = self._client.put(
@@ -91,7 +107,14 @@ class RestApiAdapter(ObsidianAdapter):
         if dest_check.exists:
             raise NoteAlreadyExistsError("Destination note already exists.")
         self.write_note(destination, note.content)
-        self.delete_note(source)
+        try:
+            self.delete_note(source)
+        except Exception as exc:
+            raise PartialOperationError(
+                f"Partial move over REST API: wrote '{destination}' but failed to delete "
+                f"'{source}'. Both files may now exist.",
+                internal_detail=str(exc),
+            ) from exc
         logger.debug("Moved note via REST: %s → %s", source, destination)
 
     # ------------------------------------------------------------------ #

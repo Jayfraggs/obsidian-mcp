@@ -17,6 +17,7 @@ class RawNote:
     path: str          # vault-relative POSIX path
     content: str       # full file text (frontmatter + body)
     exists: bool = True
+    version: str | None = None
 
 
 @dataclass

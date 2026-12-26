@@ -36,13 +36,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
-from obsidian_mcp.adapters.base import ObsidianAdapter
+from obsidian_mcp.adapters.base import ObsidianAdapter, RawNote
 from obsidian_mcp.adapters.filesystem import FilesystemAdapter
 from obsidian_mcp.errors import (
+    ConflictError,
     NoteAlreadyExistsError,
     NoteNotFoundError,
     StringNotFoundError,
     StringNotUniqueError,
+)
+from obsidian_mcp.vault.atomic_io import (
+    PathLockRegistry,
+    atomic_write_text,
+    content_version,
+    file_version,
 )
 from obsidian_mcp.vault.index import BacklinkIndex
 from obsidian_mcp.vault.metadata import extract_note_metadata
@@ -200,6 +207,7 @@ class VaultService:
         )
         self._file_list_cache: tuple[list[str], float] | None = None
         self._index = BacklinkIndex(vault_path)
+        self._locks = PathLockRegistry()
 
     # ------------------------------------------------------------------ #
     # Lifecycle  (call from __main__.py around server.run())
@@ -227,17 +235,19 @@ class VaultService:
         """Create a new markdown note."""
         note_path = self.resolver.resolve_note_path(path)
         vault_rel = self.resolver.to_vault_relative(note_path)
-        existing = self._adapter.read_note(vault_rel)
-        if existing.exists:
-            raise NoteAlreadyExistsError("Note already exists.")
-        self._adapter.write_note(vault_rel, content)
+        with self._locks.lock(vault_rel):
+            existing = self._adapter.read_note(vault_rel)
+            if existing.exists:
+                raise NoteAlreadyExistsError("Note already exists.")
+            self._adapter.write_note(vault_rel, content)
+            version = self._current_version(note_path, content)
         self._invalidate_file_list()
         # Eagerly update index (watchdog may lag by ~100 ms)
         self._index._add_file(note_path)
-        return self._note_payload(vault_rel, content)
+        return self._note_payload(vault_rel, content, version=version)
 
     def read_note(self, path: str, *, include_backlinks: bool = False) -> dict[str, Any]:
-        """Read a markdown note with metadata.
+        """Read a markdown note with metadata and content-hash ``version`` token.
 
         Backlinks default to an empty list. Pass ``include_backlinks=True``
         only when the caller explicitly needs them — the index makes it O(1)
@@ -248,40 +258,61 @@ class VaultService:
         raw = self._adapter.read_note(vault_rel)
         if not raw.exists:
             raise NoteNotFoundError("Note was not found.")
-        payload = self._note_payload(vault_rel, raw.content)
+        version = raw.version or content_version(raw.content)
+        payload = self._note_payload(vault_rel, raw.content, version=version)
         payload["backlinks"] = self.find_backlinks(path) if include_backlinks else []
         return payload
 
-    def update_note(self, path: str, content: str) -> dict[str, Any]:
+    def update_note(
+        self,
+        path: str,
+        content: str,
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
         """Replace the full contents of a markdown note."""
         note_path = self.resolver.resolve_note_path(path)
         vault_rel = self.resolver.to_vault_relative(note_path)
-        raw = self._adapter.read_note(vault_rel)
-        if not raw.exists:
-            raise NoteNotFoundError("Note was not found.")
-        self._adapter.write_note(vault_rel, content)
+        with self._locks.lock(vault_rel):
+            raw = self._adapter.read_note(vault_rel)
+            if not raw.exists:
+                raise NoteNotFoundError("Note was not found.")
+            self._check_version(vault_rel, raw, expected_version)
+            self._adapter.write_note(vault_rel, content)
+            version = self._current_version(note_path, content)
         # Update index with new link set for this note
         self._index._update_file(note_path)
-        return self._note_payload(vault_rel, content)
+        return self._note_payload(vault_rel, content, version=version)
 
-    def append_note(self, path: str, content: str) -> dict[str, Any]:
+    def append_note(
+        self,
+        path: str,
+        content: str,
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
         """Append content to a markdown note."""
         note_path = self.resolver.resolve_note_path(path)
         vault_rel = self.resolver.to_vault_relative(note_path)
-        raw = self._adapter.read_note(vault_rel)
-        if not raw.exists:
-            raise NoteNotFoundError("Note was not found.")
-        self._adapter.append_note(vault_rel, content)
-        updated = self._adapter.read_note(vault_rel)
+        with self._locks.lock(vault_rel):
+            raw = self._adapter.read_note(vault_rel)
+            if not raw.exists:
+                raise NoteNotFoundError("Note was not found.")
+            self._check_version(vault_rel, raw, expected_version)
+            self._adapter.append_note(vault_rel, content)
+            updated = self._adapter.read_note(vault_rel)
+            version = updated.version or content_version(updated.content)
         # Re-index: appended content may add new wikilinks
         self._index._update_file(note_path)
-        return self._note_payload(vault_rel, updated.content)
+        return self._note_payload(vault_rel, updated.content, version=version)
 
     def str_replace_note(
         self,
         path: str,
         old_str: str,
         new_str: str = "",
+        *,
+        expected_version: str | None = None,
     ) -> dict[str, Any]:
         """Replace one exact occurrence of *old_str* with *new_str* in a note.
 
@@ -295,6 +326,8 @@ class VaultService:
         ------
         NoteNotFoundError
             If the note does not exist.
+        ConflictError
+            If *expected_version* is provided and does not match current version.
         StringNotFoundError
             If old_str does not occur anywhere in the note.
         StringNotUniqueError
@@ -303,27 +336,30 @@ class VaultService:
         """
         note_path = self.resolver.resolve_note_path(path)
         vault_rel = self.resolver.to_vault_relative(note_path)
-        raw = self._adapter.read_note(vault_rel)
-        if not raw.exists:
-            raise NoteNotFoundError("Note was not found.")
+        with self._locks.lock(vault_rel):
+            raw = self._adapter.read_note(vault_rel)
+            if not raw.exists:
+                raise NoteNotFoundError("Note was not found.")
+            self._check_version(vault_rel, raw, expected_version)
 
-        occurrences = raw.content.count(old_str)
-        if occurrences == 0:
-            raise StringNotFoundError(
-                f"old_str was not found in '{vault_rel}'.",
-                internal_detail=f"old_str={old_str!r}",
-            )
-        if occurrences > 1:
-            raise StringNotUniqueError(
-                f"old_str occurs {occurrences} times in '{vault_rel}' — it must be unique. "
-                "Include more surrounding context in old_str to disambiguate.",
-                internal_detail=f"old_str={old_str!r} occurrences={occurrences}",
-            )
+            occurrences = raw.content.count(old_str)
+            if occurrences == 0:
+                raise StringNotFoundError(
+                    f"old_str was not found in '{vault_rel}'.",
+                    internal_detail=f"old_str={old_str!r}",
+                )
+            if occurrences > 1:
+                raise StringNotUniqueError(
+                    f"old_str occurs {occurrences} times in '{vault_rel}' — it must be unique. "
+                    "Include more surrounding context in old_str to disambiguate.",
+                    internal_detail=f"old_str={old_str!r} occurrences={occurrences}",
+                )
 
-        new_content = raw.content.replace(old_str, new_str, 1)
-        self._adapter.write_note(vault_rel, new_content)
+            new_content = raw.content.replace(old_str, new_str, 1)
+            self._adapter.write_note(vault_rel, new_content)
+            version = self._current_version(note_path, new_content)
         self._index._update_file(note_path)
-        return self._note_payload(vault_rel, new_content)
+        return self._note_payload(vault_rel, new_content, version=version)
 
     def str_replace_vault(
         self,
@@ -472,37 +508,63 @@ class VaultService:
             "backup_dir": backup_dir,
         }
 
-    def delete_note(self, path: str) -> dict[str, Any]:
+    def delete_note(self, path: str, *, expected_version: str | None = None) -> dict[str, Any]:
         """Delete a markdown note."""
         note_path = self.resolver.resolve_note_path(path)
         vault_rel = self.resolver.to_vault_relative(note_path)
-        raw = self._adapter.read_note(vault_rel)
-        if not raw.exists:
-            raise NoteNotFoundError("Note was not found.")
-        self._adapter.delete_note(vault_rel)
+        with self._locks.lock(vault_rel):
+            raw = self._adapter.read_note(vault_rel)
+            if not raw.exists:
+                raise NoteNotFoundError("Note was not found.")
+            self._check_version(vault_rel, raw, expected_version)
+            self._adapter.delete_note(vault_rel)
         self._invalidate_file_list()
         self._index._remove_file(vault_rel)
         return {"path": vault_rel, "deleted": True}
 
-    def move_note(self, source: str, destination: str) -> dict[str, str]:
+    def move_note(
+        self,
+        source: str,
+        destination: str,
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, str]:
         """Move a markdown note to another vault-relative path."""
         src_path = self.resolver.resolve_note_path(source)
         dst_path = self.resolver.resolve_note_path(destination)
         src_rel = self.resolver.to_vault_relative(src_path)
         dst_rel = self.resolver.to_vault_relative(dst_path)
-        self._adapter.move_note(src_rel, dst_rel)
+        with self._locks.lock(src_rel, dst_rel):
+            if expected_version is not None:
+                raw = self._adapter.read_note(src_rel)
+                if not raw.exists:
+                    raise NoteNotFoundError("Note was not found.")
+                self._check_version(src_rel, raw, expected_version)
+            self._adapter.move_note(src_rel, dst_rel)
         self._invalidate_file_list()
         self._index._remove_file(src_rel)
         self._index._add_file(dst_path)
         return {"from": src_rel, "to": dst_rel}
 
-    def rename_note(self, path: str, new_name: str) -> dict[str, str]:
+    def rename_note(
+        self,
+        path: str,
+        new_name: str,
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, str]:
         """Rename a markdown note within its current folder."""
         src_path = self.resolver.resolve_note_path(path)
         dst_path = src_path.with_name(self._note_filename(new_name))
         src_rel = self.resolver.to_vault_relative(src_path)
         dst_rel = self.resolver.to_vault_relative(dst_path)
-        self._adapter.move_note(src_rel, dst_rel)
+        with self._locks.lock(src_rel, dst_rel):
+            if expected_version is not None:
+                raw = self._adapter.read_note(src_rel)
+                if not raw.exists:
+                    raise NoteNotFoundError("Note was not found.")
+                self._check_version(src_rel, raw, expected_version)
+            self._adapter.move_note(src_rel, dst_rel)
         self._invalidate_file_list()
         # Stem changes on rename: src entries must be dropped, dst re-indexed.
         # Also: any note linking to the old stem will now be a broken link —
@@ -557,11 +619,40 @@ class VaultService:
     # ------------------------------------------------------------------ #
 
     def _backup_note(self, vault_rel: str, content: str, backup_root: Path) -> None:
-        """Write *content* to backup_root / vault_rel, creating dirs as needed."""
+        """Write *content* to backup_root / vault_rel atomically."""
         dest = backup_root / vault_rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(content, encoding="utf-8")
+        atomic_write_text(dest, content, encoding="utf-8", newline_policy="preserve")
         logger.debug("Backed up note: %s → %s", vault_rel, dest)
+
+    def _check_version(
+        self,
+        vault_rel: str,
+        raw: RawNote,
+        expected_version: str | None,
+    ) -> None:
+        if expected_version is None:
+            return
+        actual = raw.version or content_version(raw.content)
+        if actual != expected_version:
+            raise ConflictError(
+                vault_rel,
+                expected_version=expected_version,
+                actual_version=actual,
+            )
+
+    def _uses_local_filesystem(self) -> bool:
+        adapter = self._adapter
+        if isinstance(adapter, FilesystemAdapter):
+            return True
+        backend = getattr(adapter, "_backend", None)
+        return isinstance(backend, FilesystemAdapter)
+
+    def _current_version(self, note_path: Path, content: str) -> str:
+        if self._uses_local_filesystem():
+            ver = file_version(note_path)
+            if ver is not None:
+                return ver
+        return content_version(content)
 
     def _find_backlinks_linear(self, target_path: str) -> list[str]:
         """O(N) fallback used only before the index is built."""
@@ -581,11 +672,18 @@ class VaultService:
                     break
         return sorted(backlinks)
 
-    def _note_payload(self, vault_rel: str, content: str) -> dict[str, Any]:
+    def _note_payload(
+        self,
+        vault_rel: str,
+        content: str,
+        *,
+        version: str | None = None,
+    ) -> dict[str, Any]:
         metadata = extract_note_metadata(vault_rel, content)
         return {
             "path": vault_rel,
             "content": content,
+            "version": version if version is not None else content_version(content),
             "metadata": metadata.to_dict(),
         }
 

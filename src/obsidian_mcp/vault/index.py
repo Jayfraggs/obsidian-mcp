@@ -67,6 +67,7 @@ from watchdog.events import (
 from watchdog.observers import Observer
 
 from obsidian_mcp.adapters.filesystem import _is_excluded
+from obsidian_mcp.vault.atomic_io import is_temp_file
 
 logger = logging.getLogger("obsidian_mcp.vault.index")
 
@@ -426,19 +427,19 @@ class _VaultEventHandler(FileSystemEventHandler):
         self._index = index
 
     def on_created(self, event: FileCreatedEvent) -> None:
-        if event.is_directory or not event.src_path.endswith(".md"):
+        if event.is_directory or is_temp_file(event.src_path) or not event.src_path.endswith(".md"):
             return
         logger.debug("BacklinkIndex: created %s", event.src_path)
         self._index._add_file(Path(event.src_path))
 
     def on_deleted(self, event: FileDeletedEvent) -> None:
-        if event.is_directory or not event.src_path.endswith(".md"):
+        if event.is_directory or is_temp_file(event.src_path) or not event.src_path.endswith(".md"):
             return
         logger.debug("BacklinkIndex: deleted %s", event.src_path)
         self._index._remove_file(self._index._rel(Path(event.src_path)))
 
     def on_modified(self, event: FileModifiedEvent) -> None:
-        if event.is_directory or not event.src_path.endswith(".md"):
+        if event.is_directory or is_temp_file(event.src_path) or not event.src_path.endswith(".md"):
             return
         logger.debug("BacklinkIndex: modified %s", event.src_path)
         self._index._update_file(Path(event.src_path))
@@ -446,9 +447,9 @@ class _VaultEventHandler(FileSystemEventHandler):
     def on_moved(self, event: FileMovedEvent) -> None:
         if event.is_directory:
             return
-        if event.src_path.endswith(".md"):
+        if not is_temp_file(event.src_path) and event.src_path.endswith(".md"):
             logger.debug("BacklinkIndex: moved (src) %s", event.src_path)
             self._index._remove_file(self._index._rel(Path(event.src_path)))
-        if event.dest_path.endswith(".md"):
+        if not is_temp_file(event.dest_path) and event.dest_path.endswith(".md"):
             logger.debug("BacklinkIndex: moved (dst) %s", event.dest_path)
             self._index._add_file(Path(event.dest_path))
