@@ -54,6 +54,34 @@ Tests that exercise the MCP layer end to end build a real `FastMCP` server with
 over a fake server when the behaviour under test depends on the tool signature
 or schema.
 
+## Linting, typing, and CI
+
+```bash
+ruff check --config pyproject.toml src   # lint (0 findings expected)
+mypy src                                 # type-check (non-blocking; baseline: 57 errors in 11 files)
+```
+
+> **Why `--config pyproject.toml`?** A stale duplicate `src/obsidian_mcp/pyproject.toml`
+> (version `0.3.0`, `line-length = 100`) currently sits inside `src/obsidian_mcp/`, so
+> plain `ruff check src` picks it up instead of the root `pyproject.toml`
+> (`line-length = 120`, `target-version = "py311"`, `select = ["E", "F", "I", "UP", "B"]`).
+> Pass `--config pyproject.toml` until that duplicate file is removed.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on pushes to `main` and on all pull requests:
+
+| Job | Runner / Python | Steps | Blocking? |
+|-----|-----------------|-------|-----------|
+| `test-and-lint` | `ubuntu-latest`, `windows-latest` × Python `3.11`, `3.12` | `pip install -e ".[dev]"`, `ruff check --config pyproject.toml src`, `python -m pytest -q` | Yes |
+| `test-and-lint` | `ubuntu-latest`, `windows-latest` × Python `3.13` | Same as above | No (`continue-on-error`) |
+| `mypy` | `ubuntu-latest` × Python `3.12` | `pip install -e ".[dev]"`, `mypy src` | No (`continue-on-error`) |
+
+The GUI setup-wizard tests (`_test_/test_setup_wizard.py` and
+`_test_/test_setup_wizard_vaults.py`) mock `customtkinter`, `PIL`, `pystray`, and `tkinter`
+before import, so they run headless on CI with no display required.
+
+Note: `.github/workflows/publish.yml` remains manual (`workflow_dispatch` → TestPyPI) and is
+not wired to `needs:` the CI job yet.
+
 ## Dependency policy
 
 - `mcp` is pinned `>=1.22,<2`. mcp 2.x removed `mcp.server.fastmcp`, so an

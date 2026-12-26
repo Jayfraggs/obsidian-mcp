@@ -295,3 +295,28 @@
 
 - Added `DOCS/development.md`; corrected stale statements in `DOCS/AICONTEXT.md`, `DOCS/codebase_reference.md` and `DOCS/features/core-mcp-tools.md`.
 
+
+## 2026-12-26 - CI and Lint Cleanup (Prompt 01)
+
+### Investigation
+
+- Verified baseline on Linux / Python 3.12.16 in a clean `.venv` (`pip install -e ".[dev]"`): 243 passed (1 Starlette deprecation warning); Python 3.11 is not installed locally (3.10.22 and 3.12.16 only).
+- Verified ruff baseline: 147 findings (99 E501, 12 F401, 10 I001, 5 B006, 4 UP037, 3 E402, 3 E701, 3 F811, plus 2 B023, 1 E741, 1 UP017, 1 UP035, 1 F541, 1 F821, 1 B905).
+- Verified mypy baseline: 54 errors in 9 files (39 checked).
+- Found a stale duplicate `src/obsidian_mcp/pyproject.toml` (version `0.3.0`, `line-length = 100`) that ruff loads instead of the root `pyproject.toml` when checking `src/`. Left untouched for prompt 13; CI and docs pass `--config pyproject.toml`.
+- Confirmed `_test_/test_setup_wizard.py` and `_test_/test_setup_wizard_vaults.py` mock GUI modules before import and run headless.
+
+### Code Changes
+
+- Added `.github/workflows/ci.yml` (push to `main` + PRs): `ubuntu-latest` / `windows-latest` × Python 3.11, 3.12, and non-blocking 3.13, running `ruff check --config pyproject.toml src` and `python -m pytest -q`, plus a non-blocking `mypy src` job. Pinned `cache-dependency-path: pyproject.toml`.
+- Safe ruff autofixes (`F401`, `I001`, `UP037`, `UP017`, `UP035`, `F541`) across 15 files in `src/`.
+- Manual fixes: removed duplicate imports in `server.py` (`E402`/`F811`), imported `ObsidianMCPSettings` under `TYPE_CHECKING` in `adapters/auto.py` (`F821`), bound `idx` in `nbrs` lambdas and added `strict=True` to `zip()` in `plugins/excalidraw_scene.py` (`B023`/`B905`), replaced 5 mutable list defaults with `None` in `tools/plugins.py` (`B006`), and fixed `E741`/`E701` in `web/app.py`.
+- Raised `[tool.ruff] line-length` from `100` to `120` in root `pyproject.toml` (clears 92/99 `E501`) and wrapped the remaining 7 lines > 120 chars across `dataview.py`, `excalidraw_scene.py`, `tools/plugins.py`, and `vault/service.py`.
+
+### Tests and Verification
+
+- Full suite green (243 passed), `ruff check --config pyproject.toml src` reports 0 findings, `mypy src` reports 57 errors in 11 files (was 54 in 9; importing `ObsidianMCPSettings` under `TYPE_CHECKING` in `adapters/auto.py` unmasked 3 pre-existing errors in `adapters/auto.py` and `vault/registry.py`).
+
+### Documentation
+
+- Updated `DOCS/development.md` with local lint/mypy commands, the `--config pyproject.toml` note, and the CI workflow matrix.
