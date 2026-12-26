@@ -21,6 +21,7 @@ from rapidfuzz import fuzz
 
 from obsidian_mcp.errors import NoteAlreadyExistsError, NoteNotFoundError
 from obsidian_mcp.vault.atomic_io import (
+    atomic_write_bytes,
     atomic_write_text,
     content_version,
     decode_universal_newlines,
@@ -159,6 +160,45 @@ class FilesystemAdapter(ObsidianAdapter):
                 preview=self._preview(content, normalized),
             ))
         return sorted(results, key=lambda r: (-r.score, r.path))[:limit]
+
+    # ------------------------------------------------------------------ #
+    # Binary / attachments
+    # ------------------------------------------------------------------ #
+
+    def read_bytes(self, path: str) -> bytes | None:
+        file_path = self.resolver.resolve_file_path(path)
+        if not file_path.exists() or not file_path.is_file():
+            return None
+        return file_path.read_bytes()
+
+    def write_bytes(self, path: str, data: bytes) -> None:
+        file_path = self.resolver.resolve_file_path(path)
+        atomic_write_bytes(file_path, data)
+        logger.debug("Wrote binary file: %s (%d bytes)", path, len(data))
+
+    def list_attachments(self, folder: str | None = None, ext: str | None = None) -> list[str]:
+        if folder is not None and folder.strip():
+            root = self.resolver.resolve_relative_path(folder)
+            if not root.exists() or not root.is_dir():
+                return []
+        else:
+            root = self._vault
+
+        wanted_ext: str | None = None
+        if ext is not None and ext.strip():
+            e = ext.strip().lower()
+            wanted_ext = e if e.startswith(".") else f".{e}"
+
+        results: list[str] = []
+        for p in root.rglob("*"):
+            if not p.is_file() or _is_excluded(p, self._vault):
+                continue
+            if p.suffix.lower() == ".md":
+                continue
+            if wanted_ext is not None and p.suffix.lower() != wanted_ext:
+                continue
+            results.append(self.resolver.to_vault_relative(p))
+        return sorted(results)
 
     # ------------------------------------------------------------------ #
     # Health

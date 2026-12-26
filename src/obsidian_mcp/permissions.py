@@ -42,6 +42,12 @@ class PermissionAction(StrEnum):
     DAILY_NOTE_GET                   = "daily_note_get"
     DAILY_NOTE_CREATE                = "daily_note_create"
     DAILY_NOTE_APPEND                = "daily_note_append"
+    LIST_ATTACHMENTS                 = "list_attachments"
+    READ_ATTACHMENT                  = "read_attachment"
+    SAVE_ATTACHMENT                  = "save_attachment"
+    FIND_ORPHAN_ATTACHMENTS          = "find_orphan_attachments"
+    CANVAS_READ                      = "canvas_read"
+    CANVAS_WRITE                     = "canvas_write"
     BUILD_MOC                        = "build_moc"
     CREATE_ATOMIC_NOTE               = "create_atomic_note"
     REFACTOR_LARGE_NOTE_CREATE       = "refactor_large_note_create"
@@ -93,6 +99,10 @@ READ_ACTIONS = frozenset({
     PermissionAction.LIST_TAGS,
     PermissionAction.FIND_NOTES_BY_TAG,
     PermissionAction.DAILY_NOTE_GET,
+    PermissionAction.LIST_ATTACHMENTS,
+    PermissionAction.READ_ATTACHMENT,
+    PermissionAction.FIND_ORPHAN_ATTACHMENTS,
+    PermissionAction.CANVAS_READ,
     PermissionAction.BUILD_RELATIONSHIP_GRAPH,
     PermissionAction.DETECT_DUPLICATES,
     PermissionAction.SUGGEST_BACKLINKS,
@@ -124,6 +134,8 @@ SAFE_WRITE_ACTIONS = READ_ACTIONS | frozenset({
     PermissionAction.RENAME_TAG,
     PermissionAction.DAILY_NOTE_CREATE,
     PermissionAction.DAILY_NOTE_APPEND,
+    PermissionAction.SAVE_ATTACHMENT,
+    PermissionAction.CANVAS_WRITE,
     PermissionAction.BUILD_MOC,
     PermissionAction.CREATE_ATOMIC_NOTE,
     PermissionAction.CREATE_DATAVIEW_DASHBOARD,

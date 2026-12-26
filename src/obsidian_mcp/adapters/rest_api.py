@@ -158,6 +158,35 @@ class RestApiAdapter(ObsidianAdapter):
         return results
 
     # ------------------------------------------------------------------ #
+    # Binary / attachments
+    # ------------------------------------------------------------------ #
+
+    def read_bytes(self, path: str) -> bytes | None:
+        resp = self._client.get(f"{self._base}/vault/{self._enc(path)}")
+        if resp.status_code == 404:
+            return None
+        self._raise_for_status(resp, path)
+        return resp.content
+
+    def write_bytes(self, path: str, data: bytes) -> None:
+        import mimetypes
+
+        mime, _ = mimetypes.guess_type(path)
+        resp = self._client.put(
+            f"{self._base}/vault/{self._enc(path)}",
+            content=data,
+            headers={"Content-Type": mime or "application/octet-stream"},
+        )
+        self._raise_for_status(resp, path)
+
+    def list_attachments(self, folder: str | None = None, ext: str | None = None) -> list[str]:
+        raise VaultOperationError(
+            "list_attachments is not supported over the REST API adapter "
+            "(recursive listing and dot-folder exclusion vary across plugin versions). "
+            "Use the filesystem adapter for attachment discovery."
+        )
+
+    # ------------------------------------------------------------------ #
     # Health
     # ------------------------------------------------------------------ #
 

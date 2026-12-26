@@ -204,6 +204,15 @@ class ObsidianMCPSettings(BaseSettings):
         default=SearchBackend.FTS,
         description="Search backend: 'fts' (SQLite FTS5 with fallback, default) or 'fuzzy'.",
     )
+    attachment_max_bytes: int = Field(
+        default=5 * 1024 * 1024,
+        ge=1,
+        description="Maximum attachment size (bytes) for read_attachment image return and save_attachment.",
+    )
+    attachment_allowed_extensions: str = Field(
+        default="",
+        description="Comma-separated attachment extensions allowlist (empty = safe built-in defaults).",
+    )
 
     # ── Web UI ────────────────────────────────────────────────────────
     web_host: str = "127.0.0.1"

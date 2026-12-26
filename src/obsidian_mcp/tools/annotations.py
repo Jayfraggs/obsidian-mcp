@@ -46,6 +46,15 @@ TOOL_ACTION_MAP: dict[str, PermissionAction] = {
     "periodic_note_get":                PermissionAction.DAILY_NOTE_GET,
     "periodic_note_create":             PermissionAction.DAILY_NOTE_CREATE,
     "periodic_note_append":             PermissionAction.DAILY_NOTE_APPEND,
+    "list_attachments":                 PermissionAction.LIST_ATTACHMENTS,
+    "read_attachment":                  PermissionAction.READ_ATTACHMENT,
+    "save_attachment":                  PermissionAction.SAVE_ATTACHMENT,
+    "find_orphan_attachments":          PermissionAction.FIND_ORPHAN_ATTACHMENTS,
+    "canvas_read":                      PermissionAction.CANVAS_READ,
+    "canvas_create":                    PermissionAction.CANVAS_WRITE,
+    "canvas_add_node":                  PermissionAction.CANVAS_WRITE,
+    "canvas_add_edge":                  PermissionAction.CANVAS_WRITE,
+    "canvas_from_notes":                PermissionAction.CANVAS_WRITE,
 
     # ── Knowledge (10) ────────────────────────────────────────────────
     "build_moc":                        PermissionAction.BUILD_MOC,

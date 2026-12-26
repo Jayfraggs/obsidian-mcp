@@ -215,3 +215,63 @@ daily_note_create("2026-12-26")
 daily_note_append("- Shipped periodic notes", date="2026-12-26", section="Log")
 periodic_note_create("weekly", "2026-12-26")
 ```
+
+## Attachments
+
+Binary attachment helpers (`src/obsidian_mcp/vault/attachments.py`) and adapter
+methods (`read_bytes`, `write_bytes`, `list_attachments`) enforce path safety via
+`VaultPathResolver.resolve_file_path` (rejects POSIX, Windows drive, and UNC absolute
+paths, `..` traversal including backslash variants, NUL bytes, and symlinks outside
+the vault).
+
+### Defaults and limits
+- **Max size:** `OBSIDIAN_MCP_ATTACHMENT_MAX_BYTES` (default `5242880` = 5 MiB).
+  Applies to both `save_attachment` payloads and `read_attachment` inline image returns.
+- **Extension allowlist:** `OBSIDIAN_MCP_ATTACHMENT_ALLOWED_EXTENSIONS`
+  (comma-separated; empty = safe defaults covering common images `.png`/`.jpg`/`.jpeg`/`.gif`/`.webp`/`.bmp`/`.ico`/`.tif`/`.tiff`/`.avif`,
+  documents `.pdf`/`.txt`/`.csv`/`.json`/`.canvas`/Office/ODT, audio, video, and `.zip`).
+  Executables and active scripts (`.exe`, `.sh`, `.bat`, `.ps1`, `.py`, `.js`, `.html`, `.svg`, etc.)
+  are excluded by default.
+- **Default save folder:** read-only lookup of `attachmentFolderPath` in `.obsidian/app.json`
+  when `path` has no directory prefix; falls back to vault root (`""`) when missing,
+  invalid, `"/"`, `"."`, or `"./..."`.
+- **Exclusions:** `.obsidian`, `.trash`, `.git`, `copilot`, `node_modules`, dot-dirs,
+  and atomic temp files are excluded from listings.
+
+### Tools
+- `list_attachments(folder=None, ext=None)` (`read_only`+): filesystem adapter only
+  (REST adapter raises `VaultOperationError` because recursive listing and dot-folder
+  exclusion vary across plugin versions).
+- `read_attachment(path)` (`read_only`+): returns MCP `ImageContent` for common image
+  types (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`) up to `attachment_max_bytes`; returns
+  metadata only (`mime_type`, `size_bytes`, `is_image`, `content_included: false`) for
+  other types or oversized images.
+- `save_attachment(path, data_base64, overwrite=False)` (`safe_write`+): validates base64,
+  size cap, and allowlist; writes atomically; refuses overwrite unless `overwrite=True`.
+- `find_orphan_attachments()` (`read_only`+): parses `![[x]]`, `[[x.ext]]`, `![alt](x)`,
+  and local `[text](x)` links outside code blocks, inline code, and `%%...%%` comments.
+
+## JSON Canvas 1.0
+
+Validated Pydantic models and deterministic layouts live in `src/obsidian_mcp/plugins/canvas.py`
+(spec: `https://jsoncanvas.org/spec/1.0/`).
+
+- **Validation rules:** top-level `nodes` and `edges` arrays; node types `text`/`file`/`link`/`group`;
+  unique 16-char lowercase hex IDs; strict integer `x`/`y`/`width`/`height` with positive size;
+  color presets `"1"`–`"6"` or `#RRGGBB`; `file.subpath` must start with `#`; edges must reference
+  existing node IDs.
+- **Unambiguous repairs only:** missing top-level `nodes`/`edges`, missing node/edge `id`, and
+  exact integral floats (e.g. `10.0` → `10`). Malformed documents are rejected with `VaultOperationError`.
+- **Generic note-tool guard:** because `resolve_note_path` accepts `.canvas`, `create_note` and
+  `update_note` route `.canvas` writes through `CanvasService.write_raw`; `append_note` and
+  `str_replace_note` reject `.canvas` edits.
+- **Note on verification:** generated `.canvas` files were validated against the JSON Canvas 1.0
+  schema rules in unit tests, **not** opened inside a live Obsidian desktop client.
+
+### Tools
+- `canvas_read(path)` (`read_only`+)
+- `canvas_create(path, nodes=None, edges=None, overwrite=False)` (`safe_write`+)
+- `canvas_add_node(path, node, expected_version=None)` (`safe_write`+)
+- `canvas_add_edge(path, edge, expected_version=None)` (`safe_write`+)
+- `canvas_from_notes(path, paths, layout="grid"|"radial", overwrite=False)` (`safe_write`+)
+

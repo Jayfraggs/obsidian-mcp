@@ -38,6 +38,8 @@ def _build_vault_service():
         adapter=adapter,
         delete_mode=settings.delete_mode,
         search_backend=settings.search_backend,
+        attachment_max_bytes=settings.attachment_max_bytes,
+        attachment_allowed_extensions=settings.attachment_allowed_extensions,
     )
     return settings, vault_service, logger
 
@@ -66,6 +68,8 @@ def _load_runtime():
                 cfg,
                 delete_mode=settings.delete_mode,
                 search_backend=settings.search_backend,
+                attachment_max_bytes=settings.attachment_max_bytes,
+                attachment_allowed_extensions=settings.attachment_allowed_extensions,
             ),
         )
         logger.info(

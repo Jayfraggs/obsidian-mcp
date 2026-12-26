@@ -430,6 +430,22 @@
 
 - Updated `DOCS/tools-reference.md` with config precedence, supported tokens, timezone rules, and examples.
 
+## 2026-12-26 - Attachments and JSON Canvas 1.0 (09)
+
+### Code Changes
+
+- Hardened `VaultPathResolver` (`src/obsidian_mcp/vault/paths.py`) with `resolve_file_path`, NUL-byte rejection, `//` UNC check, and `PureWindowsPath.parts` traversal check for backslash paths on POSIX.
+- Extracted `atomic_write_bytes` in `src/obsidian_mcp/vault/atomic_io.py` (reused by `atomic_write_text`).
+- Added `read_bytes`, `write_bytes`, and `list_attachments` to `ObsidianAdapter`, `FilesystemAdapter`, `AutoAdapter`, and `RestApiAdapter` (`RestApiAdapter.list_attachments` raises explicit unsupported `VaultOperationError`).
+- Added `src/obsidian_mcp/vault/attachments.py` (`.obsidian/app.json` `attachmentFolderPath` reader, safe default allowlist, MIME mapping, orphan detection ignoring code/comments), `OBSIDIAN_MCP_ATTACHMENT_MAX_BYTES` / `OBSIDIAN_MCP_ATTACHMENT_ALLOWED_EXTENSIONS` settings, and 4 tools (`list_attachments`, `read_attachment` returning `ImageContent` up to byte cap, `save_attachment`, `find_orphan_attachments`).
+- Added `src/obsidian_mcp/plugins/canvas.py` (Pydantic JSON Canvas 1.0 models, strict validation with unambiguous repairs only, deterministic `grid`/`radial` layouts, `CanvasService`) and 5 tools (`canvas_read`, `canvas_create`, `canvas_add_node`, `canvas_add_edge`, `canvas_from_notes`).
+- Extended `tools/core.py` note-tool guards to route `.canvas` writes in `create_note`/`update_note` through `CanvasService.write_raw` and block `append_note`/`str_replace_note` on `.canvas`.
+- Added `_test_/unit/vault/test_attachments.py` and `_test_/unit/plugins/test_canvas.py`.
+
+### Documentation & Verification Note
+
+- Updated `DOCS/tools-reference.md` and `.env.example` with defaults, limits, and an explicit note that `.canvas` files were validated against spec rules in unit tests, not opened in a live Obsidian desktop client.
+
 
 
 

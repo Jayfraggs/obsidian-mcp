@@ -73,6 +73,22 @@ class ObsidianAdapter(ABC):
         """Return fuzzy-ranked search results."""
 
     # ------------------------------------------------------------------ #
+    # Binary / attachments
+    # ------------------------------------------------------------------ #
+
+    @abstractmethod
+    def read_bytes(self, path: str) -> bytes | None:
+        """Return raw bytes for *path*, or ``None`` if it does not exist."""
+
+    @abstractmethod
+    def write_bytes(self, path: str, data: bytes) -> None:
+        """Create or overwrite a binary file at *path*."""
+
+    @abstractmethod
+    def list_attachments(self, folder: str | None = None, ext: str | None = None) -> list[str]:
+        """Return vault-relative non-``.md`` attachment paths."""
+
+    # ------------------------------------------------------------------ #
     # Health
     # ------------------------------------------------------------------ #
 

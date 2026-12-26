@@ -128,5 +128,14 @@ class AutoAdapter(ObsidianAdapter):
     def search_notes(self, query: str, limit: int = 10) -> list[RawSearchResult]:
         return self._backend.search_notes(query, limit)
 
+    def read_bytes(self, path: str) -> bytes | None:
+        return self._backend.read_bytes(path)
+
+    def write_bytes(self, path: str, data: bytes) -> None:
+        self._backend.write_bytes(path, data)
+
+    def list_attachments(self, folder: str | None = None, ext: str | None = None) -> list[str]:
+        return self._backend.list_attachments(folder=folder, ext=ext)
+
     def health_check(self) -> bool:
         return self._backend.health_check()

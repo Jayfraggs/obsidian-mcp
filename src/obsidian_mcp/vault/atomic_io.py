@@ -83,39 +83,15 @@ def file_version(path: Path) -> str | None:
         return None
 
 
-def atomic_write_text(
+def atomic_write_bytes(
     path: Path,
-    content: str,
+    payload: bytes,
     *,
-    encoding: str = "utf-8",
-    newline_policy: NewlinePolicy = "preserve",
     max_retries: int = 3,
     retry_delay: float = 0.05,
 ) -> bytes:
-    """Atomically write *content* to *path* and return the exact bytes written.
-
-    Writes to a hidden non-``.md`` temp file in ``path.parent``, flushes and
-    ``os.fsync``s it, copies the existing file's POSIX mode if present, then
-    replaces *path* via ``os.replace``. On ``PermissionError`` (common on
-    Windows when Obsidian or a sync client momentarily holds a handle),
-    ``os.replace`` is retried up to *max_retries* times with exponential
-    backoff before raising ``VaultOperationError``.
-
-    Temp files are always cleaned up on failure.
-    """
+    """Atomically write raw *payload* bytes to *path* and return them."""
     path.parent.mkdir(parents=True, exist_ok=True)
-
-    if newline_policy == "preserve":
-        eol = detect_line_ending(path)
-        payload = normalize_newlines(content, eol).encode(encoding)
-    elif newline_policy == "lf":
-        payload = normalize_newlines(content, "\n").encode(encoding)
-    elif newline_policy == "crlf":
-        payload = normalize_newlines(content, "\r\n").encode(encoding)
-    elif newline_policy == "raw":
-        payload = content.encode(encoding)
-    else:
-        raise ValueError(f"Unsupported newline_policy: {newline_policy!r}")
 
     existing_mode: int | None = None
     try:
@@ -162,6 +138,46 @@ def atomic_write_text(
         raise
 
     return payload
+
+
+def atomic_write_text(
+    path: Path,
+    content: str,
+    *,
+    encoding: str = "utf-8",
+    newline_policy: NewlinePolicy = "preserve",
+    max_retries: int = 3,
+    retry_delay: float = 0.05,
+) -> bytes:
+    """Atomically write *content* to *path* and return the exact bytes written.
+
+    Writes to a hidden non-``.md`` temp file in ``path.parent``, flushes and
+    ``os.fsync``s it, copies the existing file's POSIX mode if present, then
+    replaces *path* via ``os.replace``. On ``PermissionError`` (common on
+    Windows when Obsidian or a sync client momentarily holds a handle),
+    ``os.replace`` is retried up to *max_retries* times with exponential
+    backoff before raising ``VaultOperationError``.
+
+    Temp files are always cleaned up on failure.
+    """
+    if newline_policy == "preserve":
+        eol = detect_line_ending(path)
+        payload = normalize_newlines(content, eol).encode(encoding)
+    elif newline_policy == "lf":
+        payload = normalize_newlines(content, "\n").encode(encoding)
+    elif newline_policy == "crlf":
+        payload = normalize_newlines(content, "\r\n").encode(encoding)
+    elif newline_policy == "raw":
+        payload = content.encode(encoding)
+    else:
+        raise ValueError(f"Unsupported newline_policy: {newline_policy!r}")
+
+    return atomic_write_bytes(
+        path,
+        payload,
+        max_retries=max_retries,
+        retry_delay=retry_delay,
+    )
 
 
 class PathLockRegistry:

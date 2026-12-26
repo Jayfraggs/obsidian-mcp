@@ -29,6 +29,8 @@ FIND-REPLACE UPDATE:
 
 from __future__ import annotations
 
+import base64
+import binascii
 import logging
 import re
 import time
@@ -55,6 +57,15 @@ from obsidian_mcp.vault.atomic_io import (
     file_version,
     is_temp_file,
 )
+from obsidian_mcp.vault.attachments import (
+    DEFAULT_ATTACHMENT_MAX_BYTES,
+    IMAGE_MIME_TYPES,
+    guess_mime_type,
+    load_attachment_folder,
+    parse_allowed_extensions,
+    validate_attachment_extension,
+)
+from obsidian_mcp.vault.attachments import find_orphan_attachments as compute_orphan_attachments
 from obsidian_mcp.vault.index import BacklinkIndex
 from obsidian_mcp.vault.links import rewrite_links_in_text
 from obsidian_mcp.vault.metadata import extract_note_metadata
@@ -233,9 +244,15 @@ class VaultService:
         *,
         delete_mode: str = "trash",
         search_backend: str = "fts",
+        attachment_max_bytes: int = DEFAULT_ATTACHMENT_MAX_BYTES,
+        attachment_allowed_extensions: str | None = None,
     ) -> None:
         self.resolver = VaultPathResolver(vault_path)
         self._vault_path = vault_path
+        self._attachment_max_bytes = max(1, int(attachment_max_bytes))
+        self._attachment_allowed_extensions = parse_allowed_extensions(
+            attachment_allowed_extensions
+        )
         self._adapter: ObsidianAdapter = (
             adapter if adapter is not None else FilesystemAdapter(vault_path)
         )
@@ -1349,6 +1366,115 @@ class VaultService:
             rendered = TemplaterService(self).render_string(rendered, title=title)
             templater_applied = True
         return rendered, templater_applied
+
+    # ------------------------------------------------------------------ #
+    # Attachments
+    # ------------------------------------------------------------------ #
+
+    def list_attachments(self, folder: str | None = None, ext: str | None = None) -> list[str]:
+        """List non-``.md`` attachments (excluding ``.obsidian``, ``.trash``, and temp files)."""
+        if folder is not None and folder.strip():
+            # Validate folder path safety before delegating to adapter.
+            resolved_dir = self.resolver.resolve_relative_path(folder)
+            folder = self.resolver.to_vault_relative(resolved_dir)
+        return self._adapter.list_attachments(folder=folder, ext=ext)
+
+    def read_attachment(self, path: str) -> dict[str, Any]:
+        """Read attachment metadata, plus raw bytes when it is a common image within the byte cap."""
+        file_path = self.resolver.resolve_file_path(path)
+        vault_rel = self.resolver.to_vault_relative(file_path)
+        data = self._adapter.read_bytes(vault_rel)
+        if data is None:
+            raise NoteNotFoundError(f"Attachment '{vault_rel}' was not found.")
+        ext = file_path.suffix.lower()
+        mime_type = guess_mime_type(vault_rel)
+        size_bytes = len(data)
+        is_image = ext in IMAGE_MIME_TYPES
+        include_content = is_image and size_bytes <= self._attachment_max_bytes
+        payload: dict[str, Any] = {
+            "path": vault_rel,
+            "mime_type": mime_type,
+            "size_bytes": size_bytes,
+            "is_image": is_image,
+            "content_included": include_content,
+        }
+        if include_content:
+            payload["format"] = "jpeg" if ext == ".jpg" else ext.lstrip(".")
+            payload["data"] = data
+        elif is_image:
+            payload["reason"] = (
+                f"Image size ({size_bytes} bytes) exceeds max limit "
+                f"({self._attachment_max_bytes} bytes); returning metadata only."
+            )
+        return payload
+
+    def save_attachment(
+        self,
+        path: str,
+        data_base64: str,
+        *,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """Decode and atomically save a base64 attachment within size and extension rules."""
+        cleaned = path.strip().replace("\\", "/")
+        if not cleaned:
+            raise VaultPathError("Attachment path must not be empty.")
+        # Validate raw input before prepending default attachmentFolderPath so traversal
+        # and absolute paths are always rejected identically.
+        self.resolver.resolve_file_path(cleaned)
+        if "/" not in cleaned:
+            default_folder = load_attachment_folder(self._vault_path)
+            if default_folder:
+                cleaned = f"{default_folder}/{cleaned}"
+
+        file_path = self.resolver.resolve_file_path(cleaned)
+        vault_rel = self.resolver.to_vault_relative(file_path)
+        validate_attachment_extension(vault_rel, self._attachment_allowed_extensions)
+
+        b64_payload = data_base64.strip()
+        if b64_payload.startswith("data:") and "," in b64_payload:
+            b64_payload = b64_payload.split(",", 1)[1].strip()
+        try:
+            raw_bytes = base64.b64decode(b64_payload, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise VaultOperationError(
+                f"Invalid base64 attachment payload: {exc}"
+            ) from exc
+
+        if len(raw_bytes) > self._attachment_max_bytes:
+            raise VaultOperationError(
+                f"Attachment size ({len(raw_bytes)} bytes) exceeds maximum allowed "
+                f"size ({self._attachment_max_bytes} bytes)."
+            )
+
+        with self._locks.lock(vault_rel):
+            existing = self._adapter.read_bytes(vault_rel)
+            if existing is not None and not overwrite:
+                raise NoteAlreadyExistsError(
+                    f"Attachment '{vault_rel}' already exists. Pass overwrite=True to replace it."
+                )
+            self._adapter.write_bytes(vault_rel, raw_bytes)
+        self._invalidate_file_list()
+        return {
+            "path": vault_rel,
+            "mime_type": guess_mime_type(vault_rel),
+            "size_bytes": len(raw_bytes),
+            "overwritten": existing is not None,
+        }
+
+    def find_orphan_attachments(self) -> list[str]:
+        """Return sorted non-``.md`` attachments not embedded/linked in any Markdown note."""
+        attachments = self._adapter.list_attachments()
+        if not attachments:
+            return []
+        note_contents: list[str] = []
+        for file_path in self.list_files():
+            if not file_path.lower().endswith(".md"):
+                continue
+            raw = self._adapter.read_note(file_path)
+            if raw.exists:
+                note_contents.append(raw.content)
+        return compute_orphan_attachments(attachments, note_contents)
 
     def find_backlinks(self, target_path: str) -> list[str]:
         """Return sorted paths that link to *target_path*.

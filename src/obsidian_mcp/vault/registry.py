@@ -39,6 +39,8 @@ def build_vault_service(
     *,
     delete_mode: str = "trash",
     search_backend: str = "fts",
+    attachment_max_bytes: int = 5 * 1024 * 1024,
+    attachment_allowed_extensions: str = "",
 ) -> VaultService:
     """Default factory: pick the adapter from the vault's *own* settings."""
     from obsidian_mcp.adapters import AutoAdapter  # local import: avoids a cycle at import time
@@ -50,6 +52,8 @@ def build_vault_service(
         adapter=adapter,
         delete_mode=delete_mode,
         search_backend=search_backend,
+        attachment_max_bytes=attachment_max_bytes,
+        attachment_allowed_extensions=attachment_allowed_extensions,
     )
 
 

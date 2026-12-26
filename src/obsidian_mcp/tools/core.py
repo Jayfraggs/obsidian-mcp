@@ -2,8 +2,11 @@
 
 from typing import Any, Protocol, cast
 
+from mcp.server.fastmcp import Image
+
 from obsidian_mcp.config import ObsidianMCPSettings
 from obsidian_mcp.errors import ConfigurationError
+from obsidian_mcp.plugins.canvas import CanvasService, is_canvas_path
 from obsidian_mcp.plugins.excalidraw import ExcalidrawService, is_drawing_path
 from obsidian_mcp.vault.service import ExceptionRule, VaultService
 
@@ -36,6 +39,15 @@ CORE_TOOL_NAMES = (
     "periodic_note_get",
     "periodic_note_create",
     "periodic_note_append",
+    "list_attachments",
+    "read_attachment",
+    "save_attachment",
+    "find_orphan_attachments",
+    "canvas_read",
+    "canvas_create",
+    "canvas_add_node",
+    "canvas_add_edge",
+    "canvas_from_notes",
 )
 
 
@@ -68,10 +80,13 @@ def register_core_tools(
             settings.vault_path,
             delete_mode=settings.delete_mode,
             search_backend=settings.search_backend,
+            attachment_max_bytes=settings.attachment_max_bytes,
+            attachment_allowed_extensions=settings.attachment_allowed_extensions,
         )
-    # Excalidraw drawings are JSON the LLM routinely gets subtly wrong; route writes
-    # to them through the validating/repairing path instead of straight to disk.
+    # Excalidraw drawings and .canvas files are JSON the LLM routinely gets subtly wrong;
+    # route writes to them through validating/repairing paths instead of straight to disk.
     excalidraw = ExcalidrawService(service)
+    canvas = CanvasService(service)
 
     @server.tool("read_note")
     def read_note(path: str, include_backlinks: bool = False):
@@ -82,12 +97,14 @@ def register_core_tools(
     def create_note(path: str, content: str):
         """Create a markdown note in the configured Obsidian vault.
 
-        For Excalidraw diagrams (.excalidraw.md) do NOT write JSON here — use
-        excalidraw_create_diagram. Drawings written here are validated and
-        repaired, or rejected with an explanation.
+        For Excalidraw diagrams (.excalidraw.md) use excalidraw_create_diagram;
+        for JSON Canvas (.canvas) use canvas_create. Raw writes are validated
+        and repaired, or rejected with an explanation.
         """
         if is_drawing_path(path):
             return excalidraw.write_raw(path, content, mode="create")
+        if is_canvas_path(path):
+            return canvas.write_raw(path, content, mode="create")
         return service.create_note(path, content)
 
     @server.tool("update_note")
@@ -98,21 +115,26 @@ def register_core_tools(
         with a ``ConflictError`` if the note changed since you read it.
 
         For Excalidraw diagrams (.excalidraw.md) use excalidraw_edit_diagram;
-        content written here is validated and repaired, or rejected.
+        for JSON Canvas (.canvas) use canvas_add_node / canvas_add_edge. Raw
+        writes are validated and repaired, or rejected.
         """
         if is_drawing_path(path):
             return excalidraw.write_raw(path, content, mode="update", expected_version=expected_version)
+        if is_canvas_path(path):
+            return canvas.write_raw(path, content, mode="update", expected_version=expected_version)
         return service.update_note(path, content, expected_version=expected_version)
 
     @server.tool("append_note")
     def append_note(path: str, content: str, expected_version: str | None = None):
-        """Append content to a markdown note (not for .excalidraw.md drawings).
+        """Append content to a markdown note (not for .excalidraw.md or .canvas files).
 
         Pass ``expected_version`` (from ``read_note()["version"]``) to guard
         against concurrent edits.
         """
         if is_drawing_path(path):
             return excalidraw.blocked_edit("append_note")
+        if is_canvas_path(path):
+            return canvas.blocked_edit("append_note")
         return service.append_note(path, content, expected_version=expected_version)
 
     @server.tool("str_replace_note")
@@ -135,10 +157,12 @@ def register_core_tools(
         If old_str occurs more than once, add more surrounding context
         (e.g. a preceding heading or line) to make it unique before retrying.
 
-        Not for .excalidraw.md drawings — use excalidraw_edit_diagram.
+        Not for .excalidraw.md drawings or .canvas files.
         """
         if is_drawing_path(path):
             return excalidraw.blocked_edit("str_replace_note")
+        if is_canvas_path(path):
+            return canvas.blocked_edit("str_replace_note")
         return service.str_replace_note(path, old_str, new_str, expected_version=expected_version)
 
     @server.tool("str_replace_vault")
@@ -436,4 +460,71 @@ def register_core_tools(
             section=section,
             expected_version=expected_version,
         )
+
+    @server.tool("list_attachments")
+    def list_attachments(folder: str | None = None, ext: str | None = None):
+        """List non-``.md`` attachments (excludes ``.obsidian``, ``.trash``, and temp files)."""
+        return service.list_attachments(folder=folder, ext=ext)
+
+    @server.tool("read_attachment")
+    def read_attachment(path: str):
+        """Return image content for common image types up to the byte cap, else metadata only."""
+        payload = service.read_attachment(path)
+        if payload.get("content_included"):
+            return Image(data=payload["data"], format=payload["format"])
+        return payload
+
+    @server.tool("save_attachment")
+    def save_attachment(path: str, data_base64: str, overwrite: bool = False):
+        """Save a base64-encoded attachment (size-capped, allowlisted extensions, no silent overwrite)."""
+        return service.save_attachment(path, data_base64, overwrite=overwrite)
+
+    @server.tool("find_orphan_attachments")
+    def find_orphan_attachments():
+        """List non-``.md`` attachments not embedded or linked in any Markdown note."""
+        return service.find_orphan_attachments()
+
+    @server.tool("canvas_read")
+    def canvas_read(path: str):
+        """Read and validate a JSON Canvas 1.0 ``.canvas`` file."""
+        return canvas.read(path)
+
+    @server.tool("canvas_create")
+    def canvas_create(
+        path: str,
+        nodes: list[dict[str, Any]] | None = None,
+        edges: list[dict[str, Any]] | None = None,
+        overwrite: bool = False,
+    ):
+        """Create a validated JSON Canvas 1.0 ``.canvas`` file."""
+        return canvas.create(path, nodes=nodes, edges=edges, overwrite=overwrite)
+
+    @server.tool("canvas_add_node")
+    def canvas_add_node(
+        path: str,
+        node: dict[str, Any],
+        expected_version: str | None = None,
+    ):
+        """Add a validated node to an existing ``.canvas`` file."""
+        return canvas.add_node(path, node, expected_version=expected_version)
+
+    @server.tool("canvas_add_edge")
+    def canvas_add_edge(
+        path: str,
+        edge: dict[str, Any],
+        expected_version: str | None = None,
+    ):
+        """Add a validated edge referencing existing nodes to a ``.canvas`` file."""
+        return canvas.add_edge(path, edge, expected_version=expected_version)
+
+    @server.tool("canvas_from_notes")
+    def canvas_from_notes(
+        path: str,
+        paths: list[str],
+        layout: str = "grid",
+        overwrite: bool = False,
+    ):
+        """Create a ``.canvas`` file arranging *paths* in a deterministic ``grid`` or ``radial`` layout."""
+        return canvas.from_notes(path, paths, layout=cast(Any, layout), overwrite=overwrite)
+
 
