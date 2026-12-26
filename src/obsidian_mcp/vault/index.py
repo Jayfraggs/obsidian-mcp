@@ -120,7 +120,8 @@ class BacklinkIndex:
         # Debounce state
         self._dirty = False
         self._persist_timer: threading.Timer | None = None
-        
+        self._updated_at: float | None = None
+        self._unresolved_cache: int | None = None
 
     # ------------------------------------------------------------------ #
     # Public API
@@ -169,6 +170,46 @@ class BacklinkIndex:
         """True once build() has completed."""
         return self._built
 
+    def stats(self) -> dict[str, Any]:
+        """Return cached index statistics without scanning the filesystem."""
+        with self._lock:
+            ready = self._built
+            note_count = len(self._forward)
+            updated_at = self._updated_at
+            if not ready:
+                unresolved_count = 0
+            elif self._unresolved_cache is not None:
+                unresolved_count = self._unresolved_cache
+            else:
+                known = {Path(p).stem.lower() for p in self._forward}
+                unresolved_count = sum(1 for stem in self._reverse if stem not in known)
+                self._unresolved_cache = unresolved_count
+        return {
+            "ready": ready,
+            "note_count": note_count,
+            "unresolved_count": unresolved_count,
+            "updated_at": updated_at,
+        }
+
+    def unresolved_links(self, limit: int = 200) -> tuple[list[dict[str, Any]], int]:
+        """Return (items, total_unresolved_targets) for wikilinks with no matching note."""
+        with self._lock:
+            if not self._built:
+                return [], 0
+            known = {Path(p).stem.lower() for p in self._forward}
+            unresolved_stems = sorted(stem for stem in self._reverse if stem not in known)
+            total = len(unresolved_stems)
+            self._unresolved_cache = total
+            items = [
+                {
+                    "target": stem,
+                    "sources": sorted(self._reverse[stem]),
+                    "count": len(self._reverse[stem]),
+                }
+                for stem in unresolved_stems[:limit]
+            ]
+        return items, total
+
     # ------------------------------------------------------------------ #
     # Build strategies
     # ------------------------------------------------------------------ #
@@ -196,6 +237,8 @@ class BacklinkIndex:
             self._forward = forward
             self._reverse = reverse
             self._built = True
+            self._updated_at = time.time()
+            self._unresolved_cache = None
 
         logger.info(
             "BacklinkIndex: full scan done - %d notes, %d link targets",
@@ -262,6 +305,8 @@ class BacklinkIndex:
             self._forward = loaded_forward
             self._reverse = reverse
             self._built = True
+            self._updated_at = time.time() if (stale or deleted) else loaded_at
+            self._unresolved_cache = None
 
         logger.info("BacklinkIndex: incremental build complete — %d notes", len(loaded_forward))
 
@@ -367,6 +412,8 @@ class BacklinkIndex:
                 self._reverse.get(stem, set()).discard(rel)
                 if not self._reverse.get(stem):
                     self._reverse.pop(stem, None)
+            self._updated_at = time.time()
+            self._unresolved_cache = None
         self._schedule_persist()
         if self._on_change is not None:
             self._on_change("remove", rel, None)
@@ -382,6 +429,8 @@ class BacklinkIndex:
             self._forward[rel] = stems
             for stem in stems:
                 self._reverse.setdefault(stem, set()).add(rel)
+            self._updated_at = time.time()
+            self._unresolved_cache = None
         self._schedule_persist()
         if self._on_change is not None:
             self._on_change("update", rel, abs_path)
@@ -401,6 +450,8 @@ class BacklinkIndex:
                 self._forward[rel] = stems
                 for stem in stems:
                     self._reverse.setdefault(stem, set()).add(rel)
+            self._updated_at = time.time()
+            self._unresolved_cache = None
         self._schedule_persist()
         if self._on_change is not None:
             self._on_change("update", rel, abs_path)

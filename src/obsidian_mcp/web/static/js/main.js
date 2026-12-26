@@ -6,6 +6,8 @@ import { navigate, startRouter } from "./router.js";
 import { state, subscribe, updateState } from "./state.js";
 import { applyTheme, cycleTheme, getSavedTheme, icon, toast } from "./ui.js";
 import { initActivityView } from "./views/activity.js";
+import { initOverviewView } from "./views/overview.js";
+import { initReviewLinksView } from "./views/review-links.js";
 
 function initShell() {
   // Theme toggle (light -> dark -> system)
@@ -71,14 +73,23 @@ function initShell() {
     }
   });
 
-  // Keep topbar status pill honest and synced with state.status
+  // Keep topbar status pill honest and identical to /api/overview wording
   subscribe((s) => {
     const pill = document.getElementById("server-status-pill");
-    if (pill && s.status) {
+    if (pill && s.overview) {
+      const level = s.overview.status_level || (s.overview.adapter_ok ? "ok" : "error");
+      const dot = level === "error" ? "red" : level === "warn" ? "amber" : "green";
+      const cls = level === "error" ? "error" : level === "warn" ? "warn" : "ok";
+      pill.className = `topbar-status-pill ${cls}`;
+      pill.innerHTML = `<span class="status-dot ${dot}" aria-hidden="true"></span><span>${s.overview.status_label}</span>`;
+      if (s.status) {
+        pill.title = `${s.status.server_name} · ${s.status.vault_path}`;
+      }
+    } else if (pill && s.status) {
       const hasErr = Boolean(s.status.vault_error) || s.status.adapter === "unavailable";
       pill.className = `topbar-status-pill ${hasErr ? "error" : "ok"}`;
       const label = hasErr
-        ? `Adapter unavailable`
+        ? "Adapter unreachable"
         : `${s.status.adapter} ready`;
       pill.innerHTML = `<span class="status-dot ${hasErr ? "red" : "green"}" aria-hidden="true"></span><span>${label}</span>`;
       pill.title = `${s.status.server_name} · ${s.status.vault_path}`;
@@ -99,4 +110,6 @@ function initShell() {
 initShell();
 initLegacyViews();
 initActivityView();
+initOverviewView();
+initReviewLinksView();
 startRouter();

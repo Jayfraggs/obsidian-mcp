@@ -509,6 +509,151 @@ def create_web_app(
     def restore_from_activity(req: RestoreActivityRequest):
         return _call(PermissionAction.RESTORE_NOTE, vault.restore_note, req.trash_path)
 
+    # ── Overview & Review Links (U03) ─────────────────────────────────
+
+    @app.get("/api/overview")
+    def get_overview():
+        from obsidian_mcp.tools.annotations import TOOL_ACTION_MAP
+
+        perm = _perm()
+        total_tools = len(TOOL_ACTION_MAP)
+        allowed_tools = sum(1 for act in TOOL_ACTION_MAP.values() if perm.is_allowed(act))
+
+        active_name = vault_registry.active_name if multi and vault_registry is not None else "default"
+        adapter_name = "unknown"
+        adapter_ok = False
+        vault_error: str | None = None
+        note_count: int | None = None
+        index_info: dict[str, Any] = {"ready": False, "note_count": 0, "unresolved_count": 0, "updated_at": None}
+        search_info: dict[str, Any] | None = None
+        trash_count: int | None = None
+
+        try:
+            adapter = getattr(vault, "_adapter", None)
+            if adapter is not None:
+                adapter_name = type(adapter).__name__
+                adapter_ok = bool(adapter.health_check())
+            idx = getattr(vault, "_index", None)
+            if idx is not None and hasattr(idx, "stats"):
+                index_info = idx.stats()
+                if index_info.get("ready"):
+                    note_count = int(index_info["note_count"])
+            if note_count is None and hasattr(vault, "_file_list_cache"):
+                cache = vault._file_list_cache
+                if cache is not None:
+                    note_count = sum(1 for p in cache[0] if p.lower().endswith(".md"))
+            if hasattr(vault, "search_index_status"):
+                search_info = vault.search_index_status()
+            if hasattr(vault, "_uses_local_filesystem") and vault._uses_local_filesystem():
+                trash_dir = getattr(vault, "_vault_path", None)
+                if trash_dir is not None:
+                    tdir = Path(trash_dir) / ".trash"
+                    if tdir.is_dir():
+                        trash_count = sum(1 for p in tdir.rglob("*") if p.is_file())
+                    else:
+                        trash_count = 0
+        except Exception as exc:
+            adapter_name = "unavailable"
+            adapter_ok = False
+            vault_error = redact_secrets(str(exc), [_state["adapter_key"], effective_token])
+
+        act_summary = activity_log.summary(vault=active_name if multi else None)
+
+        # Honest health checks based strictly on verifiable signals.
+        health: list[dict[str, Any]] = []
+        if not adapter_ok:
+            health.append({
+                "id": "adapter",
+                "status": "error",
+                "message": "Adapter unreachable",
+                "detail": vault_error or f"{adapter_name} health check failed. Check vault path or REST API settings.",
+                "action_label": "Open Vaults",
+                "action_route": "vaults",
+            })
+        else:
+            health.append({
+                "id": "adapter",
+                "status": "ok",
+                "message": f"{adapter_name} reachable",
+                "detail": "Direct health check passed.",
+            })
+
+        if index_info.get("ready"):
+            unresolved = int(index_info.get("unresolved_count", 0))
+            if unresolved > 0:
+                health.append({
+                    "id": "links",
+                    "status": "warn",
+                    "message": f"{unresolved} unresolved link(s)",
+                    "detail": "Links pointing to notes that do not exist yet.",
+                    "action_label": "Review links",
+                    "action_route": "review-links",
+                })
+            else:
+                health.append({
+                    "id": "links",
+                    "status": "ok",
+                    "message": "All indexed links resolve",
+                    "detail": f"{index_info['note_count']} indexed note(s).",
+                })
+        else:
+            health.append({
+                "id": "index",
+                "status": "warn",
+                "message": "Backlink index not built yet",
+                "detail": "Building or awaiting first vault scan (counts appear once ready).",
+            })
+
+        if act_summary["today_blocked"] > 0:
+            health.append({
+                "id": "blocked",
+                "status": "warn",
+                "message": f"{act_summary['today_blocked']} blocked call(s) today",
+                "detail": f"Blocked by the '{_state['profile'].value}' permission profile.",
+                "action_label": "View blocked",
+                "action_route": "activity?outcome=blocked",
+            })
+
+        if trash_count is not None and trash_count > 0:
+            health.append({
+                "id": "trash",
+                "status": "ok",
+                "message": f"{trash_count} item(s) in .trash/",
+                "detail": "Soft-deleted notes can be restored from Activity.",
+            })
+
+        status_label = "Adapter unreachable" if not adapter_ok else f"{adapter_name} ready"
+        status_level = (
+            "error"
+            if not adapter_ok
+            else ("warn" if any(h["status"] == "warn" for h in health) else "ok")
+        )
+        return {
+            "vault": active_name,
+            "adapter": adapter_name,
+            "adapter_ok": adapter_ok,
+            "status_label": status_label,
+            "status_level": status_level,
+            "profile": _state["profile"].value,
+            "tools_allowed": allowed_tools,
+            "tools_total": total_tools,
+            "note_count": note_count,
+            "index": index_info,
+            "search_index": search_info,
+            "activity": act_summary,
+            "trash_count": trash_count,
+            "health": health,
+        }
+
+    @app.get("/api/links/unresolved")
+    def get_unresolved_links(limit: int = Query(default=200, ge=1, le=1000)):
+        _require(PermissionAction.READ_NOTE)
+        idx = getattr(vault, "_index", None)
+        if idx is None or not hasattr(idx, "unresolved_links") or not idx.is_ready():
+            return {"ready": False, "items": [], "total": 0}
+        items, total = idx.unresolved_links(limit=limit)
+        return {"ready": True, "items": items, "total": total}
+
     # ── Notes ─────────────────────────────────────────────────────────
 
     @app.get("/api/notes")
