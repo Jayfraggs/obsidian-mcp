@@ -530,6 +530,9 @@ main {
 }
 
 @media (max-width: 520px) {
+  html, body {
+    overflow-x: clip;
+  }
   .topbar-vault .vault-label,
   .profile-pill .profile-label {
     display: none;

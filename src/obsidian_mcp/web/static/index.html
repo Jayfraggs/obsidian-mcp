@@ -358,7 +358,7 @@
           </p>
 
           <div class="field" id="adapter-vault-field" hidden>
-            <label>Vault</label>
+            <label for="adapter-vault">Vault</label>
             <select id="adapter-vault"></select>
             <p class="hint">
               Every Obsidian vault runs its <b>own</b> Local REST API plugin, so each vault has its own
@@ -368,15 +368,15 @@
           </div>
 
           <div class="field">
-            <label>API Key</label>
+            <label for="adapter-key">API Key</label>
             <div class="key-input-wrap">
               <input type="password" id="adapter-key" placeholder="Paste your REST API key here…" autocomplete="off">
               <button class="key-toggle" id="key-toggle" type="button">Show</button>
             </div>
           </div>
           <div style="display:grid;grid-template-columns:1fr 120px;gap:8px">
-            <div class="field" style="margin:0"><label>Host</label><input id="adapter-host" value="127.0.0.1"></div>
-            <div class="field" style="margin:0"><label>Port</label><input id="adapter-port" type="number" value="27123"></div>
+            <div class="field" style="margin:0"><label for="adapter-host">Host</label><input id="adapter-host" value="127.0.0.1"></div>
+            <div class="field" style="margin:0"><label for="adapter-port">Port</label><input id="adapter-port" type="number" value="27123"></div>
           </div>
           <div class="btn-row" style="margin-top:12px">
             <button class="btn-primary" id="adapter-save-btn">Save connection</button>
@@ -415,7 +415,7 @@
           Use plain language — the AI reads these verbatim.
         </p>
         <div class="field">
-          <label>Active rules</label>
+          <label for="rules-textarea">Active rules</label>
           <textarea id="rules-textarea" rows="14" placeholder="Never delete notes without explicit user confirmation.
 Always add a #status/seed tag to newly created notes.
 Do not modify notes inside the Archive/ folder.

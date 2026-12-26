@@ -84,6 +84,7 @@ Deferred Prompt 3 platform features remain SQLite metadata cache, multi-user aut
 - Plain `pytest` now collects and passes the whole suite: `pyproject.toml` points `testpaths` at `_test_` and sets `--import-mode=importlib` (2026-10-26). The four tests that used to fail were three stale expectations (tag edges and backlinks are opt-in by design; `build_server()` no longer exists) and one real bug (Windows-absolute paths were accepted as relative on Linux/macOS) — all fixed. See `DOCS/development.md`.
 - `mcp` is pinned `<2` because mcp 2.x removed `mcp.server.fastmcp`.
 - `src/obsidian_mcp/icon.png` was referenced but never committed, so the server and wizard icons silently did not load on fresh clones; it is now tracked and covered by a test.
+- Web UI overhaul (`U01`–`U09`, 2026-12-26): split into zero-build ES modules + CSS tokens/shell/components, cross-process SQLite WAL activity log (`activity.py`), cached Overview + Review Links, Vault Manager CRUD/probe sharing `.env` `OBSIDIAN_MCP_VAULTS`, server-derived `/api/permissions/matrix` with Admin confirmation, accessible `Ctrl/Cmd+K` command palette + `?` shortcuts, declarative 25-tool Plugin Workbench (`plugins/registry.js` contract-tested against `app.routes`), upgraded Notes (`expected_version` `409` conflict guard), Search, and capped pan/zoom SVG Graph. See `DOCS/features/web-ui.md`.
 
 ## Documentation Rules In Use
 
