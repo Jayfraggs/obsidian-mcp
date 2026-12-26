@@ -210,14 +210,53 @@ def register_core_tools(
         return service.delete_note(path, expected_version=expected_version)
 
     @server.tool("move_note")
-    def move_note(source: str, destination: str, expected_version: str | None = None):
-        """Move a markdown note to another vault-relative path."""
-        return service.move_note(source, destination, expected_version=expected_version)
+    def move_note(
+        source: str,
+        destination: str,
+        expected_version: str | None = None,
+        update_links: bool = True,
+        dry_run: bool = False,
+        exception_rules: list[dict[str, Any]] | None = None,
+    ):
+        """Move a markdown note to another vault-relative path.
+
+        By default (``update_links=True``) rewrites incoming path-qualified links
+        (and stem-only links if the filename changes and is unambiguous). Pass
+        ``dry_run=True`` to preview changes without writing or moving files.
+        """
+        return service.move_note(
+            source,
+            destination,
+            expected_version=expected_version,
+            update_links=update_links,
+            dry_run=dry_run,
+            exception_rules=exception_rules,
+        )
 
     @server.tool("rename_note")
-    def rename_note(path: str, new_name: str, expected_version: str | None = None):
-        """Rename a markdown note within its current folder."""
-        return service.rename_note(path, new_name, expected_version=expected_version)
+    def rename_note(
+        path: str,
+        new_name: str,
+        expected_version: str | None = None,
+        update_links: bool = True,
+        dry_run: bool = False,
+        exception_rules: list[dict[str, Any]] | None = None,
+    ):
+        """Rename a markdown note within its current folder.
+
+        By default (``update_links=True``) rewrites incoming wikilinks, embeds,
+        and Markdown links across the vault (skipping notes matching
+        ``exception_rules`` and reporting ambiguous stems without rewriting them).
+        Pass ``dry_run=True`` to preview changes without writing or renaming.
+        """
+        return service.rename_note(
+            path,
+            new_name,
+            expected_version=expected_version,
+            update_links=update_links,
+            dry_run=dry_run,
+            exception_rules=exception_rules,
+        )
 
     @server.tool("search_notes")
     def search_notes(query: str, limit: int = 10):

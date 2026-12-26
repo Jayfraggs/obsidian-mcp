@@ -42,6 +42,7 @@ from obsidian_mcp.errors import (
     ConflictError,
     NoteAlreadyExistsError,
     NoteNotFoundError,
+    PartialOperationError,
     StringNotFoundError,
     StringNotUniqueError,
 )
@@ -52,6 +53,7 @@ from obsidian_mcp.vault.atomic_io import (
     file_version,
 )
 from obsidian_mcp.vault.index import BacklinkIndex
+from obsidian_mcp.vault.links import rewrite_links_in_text
 from obsidian_mcp.vault.metadata import extract_note_metadata
 from obsidian_mcp.vault.paths import VaultPathResolver
 
@@ -61,6 +63,9 @@ _WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
 
 # Backup folder name at vault root (hidden from Obsidian file explorer).
 _BACKUP_DIR = ".mcp-backups"
+
+# Upper bound for fallback vault scan when BacklinkIndex is unavailable (e.g. REST adapter).
+_MAX_LINK_SCAN_FILES = 500
 
 
 class ExceptionRule(TypedDict):
@@ -528,23 +533,21 @@ class VaultService:
         destination: str,
         *,
         expected_version: str | None = None,
-    ) -> dict[str, str]:
-        """Move a markdown note to another vault-relative path."""
+        update_links: bool = True,
+        dry_run: bool = False,
+        exception_rules: list[ExceptionRule] | None = None,
+    ) -> dict[str, Any]:
+        """Move a markdown note to another vault-relative path, optionally updating links."""
         src_path = self.resolver.resolve_note_path(source)
         dst_path = self.resolver.resolve_note_path(destination)
-        src_rel = self.resolver.to_vault_relative(src_path)
-        dst_rel = self.resolver.to_vault_relative(dst_path)
-        with self._locks.lock(src_rel, dst_rel):
-            if expected_version is not None:
-                raw = self._adapter.read_note(src_rel)
-                if not raw.exists:
-                    raise NoteNotFoundError("Note was not found.")
-                self._check_version(src_rel, raw, expected_version)
-            self._adapter.move_note(src_rel, dst_rel)
-        self._invalidate_file_list()
-        self._index._remove_file(src_rel)
-        self._index._add_file(dst_path)
-        return {"from": src_rel, "to": dst_rel}
+        return self._move_with_links(
+            src_path,
+            dst_path,
+            expected_version=expected_version,
+            update_links=update_links,
+            dry_run=dry_run,
+            exception_rules=exception_rules,
+        )
 
     def rename_note(
         self,
@@ -552,26 +555,166 @@ class VaultService:
         new_name: str,
         *,
         expected_version: str | None = None,
-    ) -> dict[str, str]:
-        """Rename a markdown note within its current folder."""
+        update_links: bool = True,
+        dry_run: bool = False,
+        exception_rules: list[ExceptionRule] | None = None,
+    ) -> dict[str, Any]:
+        """Rename a markdown note within its current folder, optionally updating links."""
         src_path = self.resolver.resolve_note_path(path)
         dst_path = src_path.with_name(self._note_filename(new_name))
+        return self._move_with_links(
+            src_path,
+            dst_path,
+            expected_version=expected_version,
+            update_links=update_links,
+            dry_run=dry_run,
+            exception_rules=exception_rules,
+        )
+
+    def _move_with_links(
+        self,
+        src_path: Path,
+        dst_path: Path,
+        *,
+        expected_version: str | None,
+        update_links: bool,
+        dry_run: bool,
+        exception_rules: list[ExceptionRule] | None,
+    ) -> dict[str, Any]:
         src_rel = self.resolver.to_vault_relative(src_path)
         dst_rel = self.resolver.to_vault_relative(dst_path)
+        rules: list[ExceptionRule] = exception_rules or []
+
         with self._locks.lock(src_rel, dst_rel):
-            if expected_version is not None:
-                raw = self._adapter.read_note(src_rel)
-                if not raw.exists:
-                    raise NoteNotFoundError("Note was not found.")
-                self._check_version(src_rel, raw, expected_version)
-            self._adapter.move_note(src_rel, dst_rel)
+            raw_src = self._adapter.read_note(src_rel)
+            if not raw_src.exists:
+                raise NoteNotFoundError("Note was not found.")
+            self._check_version(src_rel, raw_src, expected_version)
+            if src_rel.lower() != dst_rel.lower():
+                raw_dst = self._adapter.read_note(dst_rel)
+                if raw_dst.exists:
+                    raise NoteAlreadyExistsError("Destination note already exists.")
+
+            planned_edits: list[tuple[str, str, str, int]] = []
+            skipped: list[dict[str, str]] = []
+            ambiguous: list[dict[str, Any]] = []
+
+            if update_links and src_rel != dst_rel:
+                all_md = [p for p in self.list_files() if p.lower().endswith(".md")]
+                old_stem_lower = Path(src_rel).stem.lower()
+                stem_matches = [p for p in all_md if Path(p).stem.lower() == old_stem_lower]
+                stem_ambiguous = len(stem_matches) > 1
+
+                candidates = self._link_candidates(src_rel, all_md)
+                for cand_rel in candidates:
+                    raw = self._adapter.read_note(cand_rel)
+                    if not raw.exists:
+                        continue
+                    matched_exception, reason = _note_matches_exception(cand_rel, raw.content, rules)
+                    if matched_exception:
+                        skipped.append({"path": cand_rel, "reason": reason})
+                        continue
+                    result = rewrite_links_in_text(
+                        raw.content,
+                        old_path=src_rel,
+                        new_path=dst_rel,
+                        source_path=cand_rel,
+                        stem_ambiguous=stem_ambiguous,
+                    )
+                    if result.ambiguous_count > 0:
+                        ambiguous.append({
+                            "path": cand_rel,
+                            "count": result.ambiguous_count,
+                            "reason": f"old stem '{Path(src_rel).stem}' is shared by multiple notes",
+                        })
+                    if result.count > 0:
+                        planned_edits.append((cand_rel, raw.content, result.content, result.count))
+
+            links_updated = [{"path": p, "count": c} for p, _, _, c in planned_edits]
+            if dry_run:
+                return {
+                    "from": src_rel,
+                    "to": dst_rel,
+                    "links_updated": links_updated,
+                    "skipped": skipped,
+                    "ambiguous": ambiguous,
+                }
+
+            # Apply link updates first; move the target note LAST so a failed write
+            # leaves the original path intact after rollback.
+            applied: list[tuple[str, str]] = []
+            for cand_rel, orig_content, new_content, _ in planned_edits:
+                try:
+                    self._adapter.write_note(cand_rel, new_content)
+                except Exception as exc:
+                    self._rollback_edits(applied, exc, src_rel=src_rel, dst_rel=dst_rel)
+                    raise
+                applied.append((cand_rel, orig_content))
+
+            try:
+                self._adapter.move_note(src_rel, dst_rel)
+            except Exception as exc:
+                self._rollback_edits(applied, exc, src_rel=src_rel, dst_rel=dst_rel)
+                raise
+
         self._invalidate_file_list()
-        # Stem changes on rename: src entries must be dropped, dst re-indexed.
-        # Also: any note linking to the old stem will now be a broken link —
-        # that's a user concern, not something we fix automatically.
-        self._index._remove_file(src_rel)
-        self._index._add_file(dst_path)
-        return {"from": src_rel, "to": dst_rel}
+        if self._uses_local_filesystem():
+            self._index._remove_file(src_rel)
+            self._index._add_file(dst_path)
+            for cand_rel, _, _, _ in planned_edits:
+                self._index._update_file(self.resolver.resolve_note_path(cand_rel))
+
+        return {
+            "from": src_rel,
+            "to": dst_rel,
+            "links_updated": links_updated,
+            "skipped": skipped,
+            "ambiguous": ambiguous,
+        }
+
+    def _link_candidates(self, src_rel: str, all_md: list[str]) -> list[str]:
+        """Return sorted candidate note paths that may contain links to *src_rel*.
+
+        Uses the BacklinkIndex when running on the local filesystem and ready;
+        otherwise falls back to a bounded scan (e.g. REST adapter).
+        """
+        if self._uses_local_filesystem() and self._index.is_ready():
+            return [p for p in self._index.find(src_rel) if p != src_rel]
+
+        others = [p for p in all_md if p != src_rel]
+        if len(others) > _MAX_LINK_SCAN_FILES:
+            logger.warning(
+                "BacklinkIndex unavailable for link-aware move/rename; scanning first %d of %d notes",
+                _MAX_LINK_SCAN_FILES,
+                len(others),
+            )
+            others = others[:_MAX_LINK_SCAN_FILES]
+        return sorted(others)
+
+    def _rollback_edits(
+        self,
+        applied: list[tuple[str, str]],
+        original_exc: Exception,
+        *,
+        src_rel: str,
+        dst_rel: str,
+    ) -> None:
+        if not applied:
+            return
+        failed_rollbacks: list[str] = []
+        for path_rel, orig_content in reversed(applied):
+            try:
+                self._adapter.write_note(path_rel, orig_content)
+            except Exception as rb_exc:  # noqa: BLE001
+                logger.error("Rollback failed for %s: %s", path_rel, rb_exc)
+                failed_rollbacks.append(path_rel)
+        if failed_rollbacks:
+            restored = [p for p, _ in applied if p not in failed_rollbacks]
+            raise PartialOperationError(
+                f"Failed moving '{src_rel}' to '{dst_rel}' ({original_exc}) and failed to roll back "
+                f"link updates in {failed_rollbacks}. Restored: {restored}.",
+                internal_detail=str(original_exc),
+            ) from original_exc
 
     # ------------------------------------------------------------------ #
     # Discovery

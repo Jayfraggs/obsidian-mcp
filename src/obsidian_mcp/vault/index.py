@@ -68,11 +68,12 @@ from watchdog.observers import Observer
 
 from obsidian_mcp.adapters.filesystem import _is_excluded
 from obsidian_mcp.vault.atomic_io import is_temp_file
+from obsidian_mcp.vault.links import _extract_markdown_link_stems
 
 logger = logging.getLogger("obsidian_mcp.vault.index")
 
 _WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
-_INDEX_VERSION = 1
+_INDEX_VERSION = 2
 _PERSIST_DEBOUNCE_S = 2.0  # seconds to wait after last mutation before writing
 
 
@@ -96,11 +97,12 @@ def _cache_path_for_vault(vault_path: Path) -> Path:
 
 
 def _extract_link_stems(content: str) -> set[str]:
-    """Return the lowercased stems of every wikilink in *content*."""
+    """Return the lowercased stems of every wikilink and internal .md link in *content*."""
     stems: set[str] = set()
     for m in _WIKILINK_RE.finditer(content):
         raw = m.group(1).strip()
         stems.add(Path(raw).stem.lower())
+    stems.update(_extract_markdown_link_stems(content))
     return stems
 
 
