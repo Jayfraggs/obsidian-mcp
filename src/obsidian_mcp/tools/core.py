@@ -14,6 +14,8 @@ CORE_TOOL_NAMES = (
     "str_replace_note",
     "str_replace_vault",
     "delete_note",
+    "list_trash",
+    "restore_note",
     "move_note",
     "rename_note",
     "search_notes",
@@ -42,7 +44,10 @@ def register_core_tools(
         Pre-built service (with adapter wired).  When *None* a default
         filesystem-backed service is created from ``settings.vault_path``.
     """
-    service = vault_service or VaultService(settings.vault_path)
+    service = vault_service or VaultService(
+        settings.vault_path,
+        delete_mode=settings.delete_mode,
+    )
     # Excalidraw drawings are JSON the LLM routinely gets subtly wrong; route writes
     # to them through the validating/repairing path instead of straight to disk.
     excalidraw = ExcalidrawService(service)
@@ -206,8 +211,22 @@ def register_core_tools(
 
     @server.tool("delete_note")
     def delete_note(path: str, expected_version: str | None = None):
-        """Delete a markdown note from the configured Obsidian vault."""
+        """Delete a markdown note (moves to ``.trash/`` by default for recovery).
+
+        Set ``OBSIDIAN_MCP_DELETE_MODE=permanent`` to permanently unlink notes
+        instead. Returns ``orphaned_links_from`` listing notes that linked here.
+        """
         return service.delete_note(path, expected_version=expected_version)
+
+    @server.tool("list_trash")
+    def list_trash(limit: int = 100):
+        """List notes currently in ``<vault>/.trash/`` (filesystem adapter only)."""
+        return service.list_trash(limit=limit)
+
+    @server.tool("restore_note")
+    def restore_note(trash_path: str, destination: str | None = None):
+        """Restore a note from ``.trash/`` without overwriting existing notes."""
+        return service.restore_note(trash_path, destination=destination)
 
     @server.tool("move_note")
     def move_note(

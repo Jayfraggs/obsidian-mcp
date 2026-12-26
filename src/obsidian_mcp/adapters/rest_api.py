@@ -126,14 +126,20 @@ class RestApiAdapter(ObsidianAdapter):
         if resp.status_code != 200:
             return []
         data = resp.json()
-        return sorted(data.get("files", []))
+        return sorted(
+            f for f in data.get("files", [])
+            if not (f == ".trash" or f.startswith(".trash/"))
+        )
 
     def list_folders(self) -> list[str]:
         resp = self._client.get(f"{self._base}/vault/")
         if resp.status_code != 200:
             return []
         data = resp.json()
-        return sorted(data.get("folders", []))
+        return sorted(
+            f for f in data.get("folders", [])
+            if not (f == ".trash" or f.startswith(".trash/"))
+        )
 
     def search_notes(self, query: str, limit: int = 10) -> list[RawSearchResult]:
         resp = self._client.post(

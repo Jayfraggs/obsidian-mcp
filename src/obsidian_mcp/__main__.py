@@ -33,7 +33,7 @@ def _build_vault_service():
     adapter = AutoAdapter.from_settings(settings)
     logger.info("Adapter: %s", adapter.backend_name)
 
-    vault_service = VaultService(settings.vault_path, adapter=adapter)
+    vault_service = VaultService(settings.vault_path, adapter=adapter, delete_mode=settings.delete_mode)
     return settings, vault_service, logger
 
 
@@ -50,11 +50,15 @@ def _load_runtime():
     settings = load_settings()
     if len(getattr(settings, "vaults", ()) or ()) > 1:
         from obsidian_mcp.logging import configure_logging, get_logger
-        from obsidian_mcp.vault.registry import VaultRegistry, VaultRouter
+        from obsidian_mcp.vault.registry import VaultRegistry, VaultRouter, build_vault_service
 
         configure_logging(settings.log_level)
         logger = get_logger("main")
-        registry = VaultRegistry(settings.vaults, default=settings.default_vault)
+        registry = VaultRegistry(
+            settings.vaults,
+            default=settings.default_vault,
+            factory=lambda cfg: build_vault_service(cfg, delete_mode=settings.delete_mode),
+        )
         logger.info(
             "obsidian-mcp starting | %d vaults: %s | default=%s",
             len(registry), ", ".join(registry.names()), registry.default_name,

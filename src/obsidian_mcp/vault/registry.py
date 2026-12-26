@@ -34,13 +34,13 @@ logger = get_logger("registry")
 VaultFactory = Callable[[VaultConfig], VaultService]
 
 
-def build_vault_service(cfg: VaultConfig) -> VaultService:
+def build_vault_service(cfg: VaultConfig, *, delete_mode: str = "trash") -> VaultService:
     """Default factory: pick the adapter from the vault's *own* settings."""
     from obsidian_mcp.adapters import AutoAdapter  # local import: avoids a cycle at import time
 
     adapter = AutoAdapter.from_settings(cfg)   # VaultConfig exposes the attributes it reads
     logger.info("Vault %r: adapter %s", cfg.name, adapter.backend_name)
-    return VaultService(cfg.path, adapter=adapter)
+    return VaultService(cfg.path, adapter=adapter, delete_mode=delete_mode)
 
 
 class VaultRegistry:

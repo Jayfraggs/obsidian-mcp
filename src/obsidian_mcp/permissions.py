@@ -29,6 +29,8 @@ class PermissionAction(StrEnum):
     DELETE_NOTE                      = "delete_note"
     MOVE_NOTE                        = "move_note"
     RENAME_NOTE                      = "rename_note"
+    LIST_TRASH                       = "list_trash"
+    RESTORE_NOTE                     = "restore_note"
     BUILD_MOC                        = "build_moc"
     CREATE_ATOMIC_NOTE               = "create_atomic_note"
     REFACTOR_LARGE_NOTE_CREATE       = "refactor_large_note_create"
@@ -75,6 +77,7 @@ READ_ACTIONS = frozenset({
     PermissionAction.LIST_FILES,
     PermissionAction.LIST_FOLDERS,
     PermissionAction.SEARCH_NOTES,
+    PermissionAction.LIST_TRASH,
     PermissionAction.BUILD_RELATIONSHIP_GRAPH,
     PermissionAction.DETECT_DUPLICATES,
     PermissionAction.SUGGEST_BACKLINKS,
@@ -98,6 +101,7 @@ SAFE_WRITE_ACTIONS = READ_ACTIONS | frozenset({
     PermissionAction.CREATE_NOTE,
     PermissionAction.UPDATE_NOTE,
     PermissionAction.APPEND_NOTE,
+    PermissionAction.RESTORE_NOTE,
     PermissionAction.BUILD_MOC,
     PermissionAction.CREATE_ATOMIC_NOTE,
     PermissionAction.CREATE_DATAVIEW_DASHBOARD,

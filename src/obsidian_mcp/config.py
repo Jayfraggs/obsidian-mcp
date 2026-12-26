@@ -34,6 +34,16 @@ class AdapterMode(StrEnum):
     FILESYSTEM = "filesystem"
 
 
+class DeleteMode(StrEnum):
+    """Note deletion mode (``OBSIDIAN_MCP_DELETE_MODE``).
+
+    trash       – move deleted notes to ``<vault>/.trash/`` (default, recoverable)
+    permanent   – permanently delete notes via ``unlink()`` / REST ``DELETE``
+    """
+    TRASH     = "trash"
+    PERMANENT = "permanent"
+
+
 _VAULT_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,47}$")
 
 
@@ -176,6 +186,10 @@ class ObsidianMCPSettings(BaseSettings):
     server_name: str = Field(default="obsidian-mcp", min_length=1)
     log_level: LogLevel = LogLevel.INFO
     permission_profile: PermissionProfile = PermissionProfile.SAFE_WRITE
+    delete_mode: DeleteMode = Field(
+        default=DeleteMode.TRASH,
+        description="Note deletion mode: 'trash' (move to .trash/, default) or 'permanent'.",
+    )
 
     # ── Web UI ────────────────────────────────────────────────────────
     web_host: str = "127.0.0.1"

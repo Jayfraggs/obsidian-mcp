@@ -45,12 +45,15 @@ from obsidian_mcp.errors import (
     PartialOperationError,
     StringNotFoundError,
     StringNotUniqueError,
+    VaultOperationError,
+    VaultPathError,
 )
 from obsidian_mcp.vault.atomic_io import (
     PathLockRegistry,
     atomic_write_text,
     content_version,
     file_version,
+    is_temp_file,
 )
 from obsidian_mcp.vault.index import BacklinkIndex
 from obsidian_mcp.vault.links import rewrite_links_in_text
@@ -63,6 +66,9 @@ _WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
 
 # Backup folder name at vault root (hidden from Obsidian file explorer).
 _BACKUP_DIR = ".mcp-backups"
+
+# Obsidian-compatible local trash folder at vault root.
+_TRASH_DIR = ".trash"
 
 # Upper bound for fallback vault scan when BacklinkIndex is unavailable (e.g. REST adapter).
 _MAX_LINK_SCAN_FILES = 500
@@ -204,12 +210,18 @@ class VaultService:
         self,
         vault_path: Path,
         adapter: ObsidianAdapter | None = None,
+        *,
+        delete_mode: str = "trash",
     ) -> None:
         self.resolver = VaultPathResolver(vault_path)
         self._vault_path = vault_path
         self._adapter: ObsidianAdapter = (
             adapter if adapter is not None else FilesystemAdapter(vault_path)
         )
+        normalized_mode = str(delete_mode).lower()
+        if normalized_mode not in ("trash", "permanent"):
+            raise ValueError(f"Unsupported delete_mode: {delete_mode!r}")
+        self._delete_mode: str = normalized_mode
         self._file_list_cache: tuple[list[str], float] | None = None
         self._index = BacklinkIndex(vault_path)
         self._locks = PathLockRegistry()
@@ -513,8 +525,17 @@ class VaultService:
             "backup_dir": backup_dir,
         }
 
-    def delete_note(self, path: str, *, expected_version: str | None = None) -> dict[str, Any]:
-        """Delete a markdown note."""
+    def delete_note(
+        self,
+        path: str,
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
+        """Delete a markdown note (moves to ``.trash/`` by default; unlink in permanent mode).
+
+        Returns existing ``path`` and ``deleted`` keys extended with
+        ``trashed_to``, ``mode``, and ``orphaned_links_from``.
+        """
         note_path = self.resolver.resolve_note_path(path)
         vault_rel = self.resolver.to_vault_relative(note_path)
         with self._locks.lock(vault_rel):
@@ -522,10 +543,117 @@ class VaultService:
             if not raw.exists:
                 raise NoteNotFoundError("Note was not found.")
             self._check_version(vault_rel, raw, expected_version)
-            self._adapter.delete_note(vault_rel)
+            orphaned = self._find_orphans(vault_rel)
+            trashed_to: str | None = None
+            if self._delete_mode == "permanent":
+                self._adapter.delete_note(vault_rel)
+            else:
+                trashed_to = self._trash_destination(vault_rel)
+                with self._locks.lock(trashed_to):
+                    self._adapter.move_note(vault_rel, trashed_to)
         self._invalidate_file_list()
         self._index._remove_file(vault_rel)
-        return {"path": vault_rel, "deleted": True}
+        return {
+            "path": vault_rel,
+            "deleted": True,
+            "trashed_to": trashed_to,
+            "mode": self._delete_mode,
+            "orphaned_links_from": orphaned,
+        }
+
+    def list_trash(self, limit: int = 100) -> list[dict[str, Any]]:
+        """List files currently inside ``<vault>/.trash/``.
+
+        Raises ``VaultOperationError`` on the REST adapter because the Obsidian
+        Local REST API hides dot-folders from directory listings.
+        """
+        if not self._uses_local_filesystem():
+            raise VaultOperationError(
+                "list_trash is unsupported on the REST adapter because the Obsidian "
+                "Local REST API does not list dot-folders like '.trash/'."
+            )
+        trash_root = self._vault_path / _TRASH_DIR
+        if not trash_root.exists() or not trash_root.is_dir():
+            return []
+        entries: list[dict[str, Any]] = []
+        for item in sorted(trash_root.rglob("*")):
+            if not item.is_file() or is_temp_file(item):
+                continue
+            rel_in_trash = item.relative_to(trash_root).as_posix()
+            stat_info = item.stat()
+            entries.append({
+                "trash_path": f"{_TRASH_DIR}/{rel_in_trash}",
+                "original_path": rel_in_trash,
+                "size": stat_info.st_size,
+                "deleted_at": datetime.fromtimestamp(stat_info.st_mtime, UTC).isoformat(),
+            })
+            if len(entries) >= max(0, limit):
+                break
+        return entries
+
+    def restore_note(
+        self,
+        trash_path: str,
+        destination: str | None = None,
+    ) -> dict[str, Any]:
+        """Restore a file from ``.trash/`` back into the vault without overwriting."""
+        trash_abs = self.resolver.resolve_relative_path(trash_path)
+        trash_rel = self.resolver.to_vault_relative(trash_abs)
+        prefix = f"{_TRASH_DIR}/"
+        if not trash_rel.startswith(prefix) or len(trash_rel) <= len(prefix):
+            raise VaultPathError(f"trash_path must be inside '{_TRASH_DIR}/': {trash_path!r}")
+
+        if destination is not None:
+            dest_abs = self.resolver.resolve_note_path(destination)
+        else:
+            dest_abs = self.resolver.resolve_relative_path(trash_rel[len(prefix) :])
+        dest_rel = self.resolver.to_vault_relative(dest_abs)
+        if dest_rel == _TRASH_DIR or dest_rel.startswith(prefix):
+            raise VaultPathError("Restore destination must be outside '.trash/'.")
+
+        with self._locks.lock(trash_rel, dest_rel):
+            raw_trash = self._adapter.read_note(trash_rel)
+            if not raw_trash.exists:
+                raise NoteNotFoundError(f"Trashed note not found: '{trash_rel}'.")
+            raw_dest = self._adapter.read_note(dest_rel)
+            if raw_dest.exists:
+                raise NoteAlreadyExistsError(
+                    f"Cannot restore to '{dest_rel}' because a note already exists there."
+                )
+            self._adapter.move_note(trash_rel, dest_rel)
+
+        self._invalidate_file_list()
+        if self._uses_local_filesystem():
+            self._index._add_file(dest_abs)
+        return {
+            "restored_from": trash_rel,
+            "path": dest_rel,
+            "restored": True,
+        }
+
+    def _trash_destination(self, vault_rel: str) -> str:
+        """Return a collision-free path under ``.trash/`` preserving relative layout."""
+        candidate = f"{_TRASH_DIR}/{vault_rel}"
+        if not self._adapter.read_note(candidate).exists:
+            return candidate
+        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        rel_path = Path(vault_rel)
+        suffix = "".join(rel_path.suffixes)
+        base_name = rel_path.name[: -len(suffix)] if suffix else rel_path.name
+        parent = rel_path.parent.as_posix()
+        parent_prefix = "" if parent == "." else f"{parent}/"
+        for attempt in range(1, 1000):
+            tag = ts if attempt == 1 else f"{ts}-{attempt}"
+            numbered = f"{_TRASH_DIR}/{parent_prefix}{base_name}-{tag}{suffix}"
+            if not self._adapter.read_note(numbered).exists:
+                return numbered
+        raise VaultOperationError(f"Could not find a unique trash path for '{vault_rel}'.")
+
+    def _find_orphans(self, vault_rel: str) -> list[str]:
+        """Return sorted vault paths linking to *vault_rel* (excluding itself)."""
+        if self._uses_local_filesystem() and self._index.is_ready():
+            return [p for p in self._index.find(vault_rel) if p != vault_rel]
+        return self._find_backlinks_linear(vault_rel)
 
     def move_note(
         self,
