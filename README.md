@@ -1,119 +1,99 @@
+<div align="center">
+
+![Obsidian MCP Banner](assets/obsidian-mcp.jpg)
+
 # Obsidian MCP
 
-![Obsidian MCP](assets/obsidian-mcp.jpg)
+**Connect Claude Desktop, VS Code agents, and any MCP-compatible LLM directly to your Obsidian vault — with a built-in Web Control Room.**
 
-A production-grade [Model Context Protocol](https://modelcontextprotocol.io) server
-that connects Claude Desktop (and any compatible LLM) directly to your Obsidian vault.
+[![CI](https://github.com/Jayfraggs/obsidian-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Jayfraggs/obsidian-mcp/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![MCP SDK](https://img.shields.io/badge/MCP_SDK-1.22%E2%80%931.x-535CE0)
+![Tools](https://img.shields.io/badge/MCP_tools-101-4F56D8)
+![Tests](https://img.shields.io/badge/tests-365%2B_passing-14623A)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-Supports **Dataview · Tasks · Templater · Excalidraw · Omnisearch** — generating
-plugin-native markdown that Obsidian can read and render without any extra configuration.
+Supports **Dataview · Tasks · Templater · Excalidraw · Kanban · Omnisearch · JSON Canvas 1.0**
+
+[Quick Start](#-quick-start) · [What's New](#-whats-new) · [Web UI](#-web-ui-control-room) · [Connect Clients](#-connect-your-ai-client) · [Plugins](#-plugin-reference) · [Docs](#-developer-docs)
+
+</div>
+
+---
 
 https://github.com/user-attachments/assets/61d7bfbc-26fe-412c-8389-62e2c9785b6d
 
----
-
-## Table of contents
-
-1. [Requirements](#requirements)
-2. [Installation](#installation)
-   - [Option A — Setup Wizard (recommended)](#option-a--setup-wizard-recommended)
-   - [Option B — uv (manual)](#option-b--uv-manual)
-   - [Option C — pip (manual)](#option-c--pip-manual)
-3. [Configuration](#configuration)
-4. [Running the server](#running-the-server)
-   - [Server Launcher (GUI)](#server-launcher-gui)
-   - [Command line](#command-line)
-5. [Connect to Claude Desktop](#connect-to-claude-desktop)
-6. [Connect to other LLMs](#connect-to-other-llms)
-7. [Web UI](#web-ui)
-8. [Obsidian Local REST API plugin (optional)](#obsidian-local-rest-api-plugin)
-   - [Multiple vaults](#multiple-vaults)
-9. [AI Rules system](#ai-rules-system)
-10. [Plugin reference](#plugin-reference)
-11. [Vault adapter modes](#vault-adapter-modes)
-12. [Permission profiles](#permission-profiles)
-13. [Troubleshooting](#troubleshooting)
-14. [Developer docs](#developer-docs)
+> [!TIP]
+> **New to Obsidian MCP?** Run `python setup_wizard.py` (Python 3.11+ only) to install dependencies, configure one or more vaults, merge Claude Desktop config, and create a desktop launcher automatically.
 
 ---
 
-## Requirements
+## ✨ What's New
 
-| Tool | Minimum version |
-|------|----------------|
-| Python | **3.11** |
-| uv (recommended) or pip | any recent |
-| Obsidian | any version (vault is plain markdown) |
+Recent updates add safety, speed, richer vault coverage, MCP resources/prompts, Streamable HTTP, and a completely redesigned local Web UI:
+
+| Category | Highlights |
+|---|---|
+| **🖥️ Web UI Control Room** | Zero-build ES-module interface with dark/light themes, **Overview** stats & health checks, **Review Links**, **Vault Manager**, server-derived **Permissions Matrix**, live **Activity Log**, **`Ctrl/Cmd+K` Command Palette**, **25-tool Plugin Workbench**, upgraded **Notes** (conflict dialog, preview, `Ctrl+S`), **Search**, and pan/zoom **SVG Graph**. |
+| **🛡️ Safety & Concurrency** | Atomic writes (`fsync` + retry replace), `sha256:` optimistic concurrency (`expected_version` / HTTP `409`), **link-aware rename & move** (`update_links=True` by default with `dry_run` + rollback), and **recoverable soft delete** to `.trash/` (`list_trash`, `restore_note`). |
+| **⚡ SQLite FTS5 Search** | Persistent WAL-mode FTS5 search index (`OBSIDIAN_MCP_SEARCH_BACKEND=fts`) with `(mtime_ns, size)` incremental sync, BM25 title/heading/tag boosts, and automatic `rapidfuzz` fallback. |
+| **🧩 Richer Vault Tools (101)** | Surgical frontmatter **properties & tags** (8 tools), **daily & periodic notes** reading `.obsidian/` settings (6 tools), safe **attachments** (4 tools, 5 MiB cap), and **JSON Canvas 1.0** (5 tools) with strict validation. |
+| **📡 MCP Resources, Prompts & HTTP** | Read-only resources (`obsidian://vaults`, `obsidian://{vault}/note/{path}`, `obsidian://{vault}/tags`), **6 workflow prompts**, central **`ToolAnnotations`** hints, and optional authenticated **Streamable HTTP** transport (`--transport streamable-http`) with per-session active-vault isolation. |
+| **🔐 Security Hardening** | Bearer-token auth on Web UI `/api/*` and HTTP MCP endpoints, `#token=` fragment bootstrap, `Host` & `Origin` checks, write-only masked REST API keys (`{"set", "hint"}`), and `--allow-remote` guard for non-loopback binds. |
+
+See [CHANGELOG.md](CHANGELOG.md) for full details on default-behaviour changes (`update_links=True`, `delete_mode=trash`, `search_backend=fts`, tokenized Web UI).
 
 ---
 
-## Installation
+## 📋 Table of Contents
+
+- [Requirements](#-requirements)
+- [Quick Start](#-quick-start)
+- [Configuration](#-configuration)
+- [Running the Server](#-running-the-server)
+- [Connect Your AI Client](#-connect-your-ai-client)
+- [Web UI Control Room](#-web-ui-control-room)
+- [Multiple Vaults & REST API](#-multiple-vaults--local-rest-api)
+- [AI Rules & Permissions](#-ai-rules--permissions)
+- [Plugin Reference](#-plugin-reference)
+- [Troubleshooting](#-troubleshooting)
+- [Developer Docs & Project Structure](#-developer-docs--project-structure)
+
+---
+
+## 🧰 Requirements
+
+| Requirement | Minimum |
+|---|---|
+| Python | **3.11+** |
+| Package manager | `uv` (recommended) or `pip` |
+| Obsidian | Any version (plain markdown vault; REST plugin optional) |
+
+---
+
+## 🚀 Quick Start
 
 ### Option A — Setup Wizard (recommended)
 
-The setup wizard handles everything automatically — uv installation, `.env`
-configuration, Claude Desktop config merging, dependency install, and desktop
-shortcut creation. Recommended for all users, especially non-developers.
+```bash
+git clone https://github.com/Jayfraggs/obsidian-mcp.git
+cd obsidian-mcp
+python setup_wizard.py   # or python3 setup_wizard.py on systems where python is Python 2
+```
 
-**1. Clone the repository**
+The wizard installs `uv` (if missing), walks through Local REST API setup and multi-vault configuration, writes `.env`, merges your Claude Desktop config, runs `uv sync`, and creates a desktop shortcut for the tray launcher.
+
+### Option B — `uv` (manual)
 
 ```bash
 git clone https://github.com/Jayfraggs/obsidian-mcp.git
 cd obsidian-mcp
-```
-
-**2. Run the wizard**
-
-The wizard is started with:
-
-```bash
-python setup_wizard.py
-```
-Run from the repo root. That's the only prerequisite — Python 3.11+. Everything else (uv, customtkinter, dependencies) gets handled by the wizard itself.
-
-If the user is on a system where python points to Python 2 (older Linux/Mac setups), they should use:
-
-```bash
-python3 setup_wizard.py
-```
-
-Python 3.11 is the only prerequisite. The wizard installs everything else.
-
-The wizard will guide you through:
-
-| Step | What happens |
-|------|-------------|
-| Welcome | Checks Python version and uv |
-| Prerequisites | Lists required and suggested Obsidian plugins |
-| REST API Setup | Step-by-step guide to configure the Local REST API plugin |
-| Configure | Vault path, adapter mode, API key, permission profile, log level, optional web UI |
-| Review | Preview of the `.env` that will be written |
-| Install | Installs uv (if missing), writes `.env`, merges Claude Desktop config, runs `uv sync`, creates desktop shortcut |
-| Done | Copy server command for other MCP clients, or launch the server immediately |
-
-After the wizard completes, use the **desktop shortcut** or `server_launcher.py`
-to start the server at any time — no terminal needed.
-
----
-
-### Option B — uv (manual)
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/Jayfraggs/obsidian-mcp.git
-cd obsidian-mcp
-
-# 2. Install dependencies
 uv sync
-
-# 3. Copy and edit the environment file
 cp .env.example .env
-# Edit .env — set OBSIDIAN_MCP_VAULT_PATH at minimum
+# Edit .env and set OBSIDIAN_MCP_VAULT_PATH
 ```
 
----
-
-### Option C — pip (manual)
+### Option C — `pip` (manual)
 
 ```bash
 git clone https://github.com/Jayfraggs/obsidian-mcp.git
@@ -126,113 +106,85 @@ cp .env.example .env
 
 ---
 
-## Configuration
+## ⚙️ Configuration
 
-Edit `.env` in the project root (or use the setup wizard to generate it):
+All settings use the `OBSIDIAN_MCP_` prefix in `.env` (see [.env.example](.env.example)):
 
 ```env
 # ── Required ────────────────────────────────────────────────────────
 OBSIDIAN_MCP_VAULT_PATH=/absolute/path/to/your/ObsidianVault
 
-# ── Optional: server identity ───────────────────────────────────────
+# ── Server & safety ─────────────────────────────────────────────────
 OBSIDIAN_MCP_SERVER_NAME=obsidian-mcp
-OBSIDIAN_MCP_LOG_LEVEL=INFO          # DEBUG | INFO | WARNING | ERROR
+OBSIDIAN_MCP_LOG_LEVEL=INFO               # DEBUG | INFO | WARNING | ERROR
+OBSIDIAN_MCP_PERMISSION_PROFILE=safe_write # read_only | safe_write | admin
+OBSIDIAN_MCP_DELETE_MODE=trash            # trash (recoverable .trash/) | permanent
 
-# ── Optional: permission profile ───────────────────────────────────
-# read_only  — no writes at all
-# safe_write — create/update/append (default, recommended)
-# admin      — includes delete, move, rename
-OBSIDIAN_MCP_PERMISSION_PROFILE=safe_write
+# ── Search & attachments ────────────────────────────────────────────
+OBSIDIAN_MCP_SEARCH_BACKEND=fts           # fts (SQLite FTS5 + fallback) | fuzzy
+OBSIDIAN_MCP_ATTACHMENT_MAX_BYTES=5242880 # 5 MiB default
+OBSIDIAN_MCP_ATTACHMENT_ALLOWED_EXTENSIONS= # blank = safe built-in defaults
 
-# ── Optional: vault adapter ─────────────────────────────────────────
-# auto       — probe REST API first, fall back to direct file access
-# rest       — use REST API only (requires plugin)
-# filesystem — direct file access only (default when no API key set)
-OBSIDIAN_MCP_ADAPTER_MODE=auto
-OBSIDIAN_MCP_ADAPTER_API_KEY=        # paste your REST API key here
+# ── Vault adapter (optional Local REST API) ─────────────────────────
+OBSIDIAN_MCP_ADAPTER_MODE=auto            # auto | rest | filesystem
+OBSIDIAN_MCP_ADAPTER_API_KEY=
 OBSIDIAN_MCP_ADAPTER_HOST=127.0.0.1
 OBSIDIAN_MCP_ADAPTER_PORT=27123
 
-# ── Optional: Web UI ────────────────────────────────────────────────
+# ── Web UI ──────────────────────────────────────────────────────────
 OBSIDIAN_MCP_WEB_HOST=127.0.0.1
 OBSIDIAN_MCP_WEB_PORT=8765
+OBSIDIAN_MCP_AUTH_TOKEN=                  # blank = random token per startup
+OBSIDIAN_MCP_ALLOW_REMOTE=false           # required true (or --allow-remote) for non-loopback
+OBSIDIAN_MCP_ALLOWED_HOSTS=               # extra Host headers (comma-separated)
 
-# ── Optional: Templater ─────────────────────────────────────────────
+# ── Streamable HTTP MCP transport (optional) ────────────────────────
+OBSIDIAN_MCP_TRANSPORT=stdio              # stdio | streamable-http
+OBSIDIAN_MCP_HTTP_HOST=127.0.0.1
+OBSIDIAN_MCP_HTTP_PORT=8000
+OBSIDIAN_MCP_HTTP_PATH=/mcp
+
+# ── Templater ───────────────────────────────────────────────────────
 OBSIDIAN_MCP_TEMPLATES_FOLDER=Templates
 ```
 
-> **Windows paths** — use forward slashes or escape backslashes:
-> `OBSIDIAN_MCP_VAULT_PATH=C:/Users/Alice/Documents/MyVault`
+> **Windows paths:** Use forward slashes (`C:/Users/Alice/Documents/MyVault`) inside `.env`.
 
 ---
 
-## Running the server
+## ▶️ Running the Server
 
-### Server Launcher (GUI)
+| Mode | Command | Notes |
+|---|---|---|
+| **GUI Tray Launcher** | `python server_launcher.py` | Start / Stop / Restart, live log tail, status tray icon |
+| **MCP (`stdio`, default)** | `uv run obsidian-mcp` (or `python -m obsidian_mcp`) | Standard transport for Claude Desktop & IDE clients |
+| **MCP (Streamable HTTP)** | `uv run obsidian-mcp --transport streamable-http --port 8000` | Authenticated remote/multi-client endpoint with per-session active vault ([guide](DOCS/features/streamable-http.md)) |
+| **Web UI Control Room** | `uv run obsidian-mcp-web` | Local browser UI at `http://127.0.0.1:8765` (open the tokenized URL printed at startup) |
+| **Health Check** | `python -m obsidian_mcp check` | Verifies config, vault access, and adapters |
 
-After running the setup wizard, a desktop shortcut is created. Double-click it
-to open the **Server Launcher** — a GUI with a system tray icon and status panel.
-
-**Tray icon** (bottom-right on Windows/Linux, menu bar on Mac):
-- 🟣 Purple — server running
-- ⚫ Grey — server stopped
-- 🔴 Red — server error
-
-Right-click the tray icon for: Start / Stop / Restart / Open Status Panel / Quit.
-
-**Status panel** (double-click tray icon to open):
-- Live log tail from the server process
-- Start / Stop / Restart buttons
-- "Run Setup Again" button if you need to reconfigure
-
-You can also launch the server launcher directly:
-
-```bash
-python server_launcher.py
-```
-
-### Command line
-
-```bash
-# uv
-uv run obsidian-mcp
-
-# pip / venv
-python -m obsidian_mcp
-```
+> [!IMPORTANT]
+> **Authentication:** Both `obsidian-mcp-web` and `--transport streamable-http` require a bearer token (auto-generated on startup if `OBSIDIAN_MCP_AUTH_TOKEN` is blank). Open the exact `/#token=…` URL printed in the terminal — the browser stores the token in `sessionStorage` and strips it from the address bar.
 
 ---
 
-## Connect to Claude Desktop
+## 🔌 Connect Your AI Client
 
-Claude Desktop connects over **stdio** (the MCP standard for local servers).
+### Claude Desktop (`stdio`)
 
-> **Using the setup wizard?** Skip to Step 3 — the wizard writes and merges
-> the config file automatically.
+> Skip to **Restart Claude Desktop** if you used `setup_wizard.py`.
 
-### Step 1 — Find the config file
-
-| OS | Location |
-|----|----------|
+| OS | Config file path |
+|---|---|
 | macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 | Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
 | Linux | `~/.config/Claude/claude_desktop_config.json` |
 
-### Step 2 — Add the server block
-
-Open the file (create it if it doesn't exist) and add:
-
 ```json
 {
   "mcpServers": {
     "obsidian": {
       "command": "uv",
-      "args": [
-        "--directory",
-        "/absolute/path/to/obsidian-mcp",
-        "run",
-        "obsidian-mcp"
-      ],
+      "args": ["--directory", "/absolute/path/to/obsidian-mcp", "run", "obsidian-mcp"],
       "env": {
         "OBSIDIAN_MCP_VAULT_PATH": "/absolute/path/to/your/ObsidianVault"
       }
@@ -241,734 +193,246 @@ Open the file (create it if it doesn't exist) and add:
 }
 ```
 
-**Using pip / virtualenv instead of uv:**
+Restart Claude Desktop, verify the `obsidian` server appears in the tools menu, and try:
+> *"List the notes in my vault"* · *"Create today's daily note and add a task"* · *"Build a Dataview dashboard for Projects"*
 
-```json
-{
-  "mcpServers": {
-    "obsidian": {
-      "command": "/absolute/path/to/obsidian-mcp/.venv/bin/python",
-      "args": ["-m", "obsidian_mcp"],
-      "env": {
-        "OBSIDIAN_MCP_VAULT_PATH": "/absolute/path/to/your/ObsidianVault"
-      }
-    }
-  }
-}
-```
+<details>
+<summary><b>Other MCP clients (Open WebUI, Continue.dev, LM Studio, Cline, Streamable HTTP / OpenAI)</b></summary>
 
-**Windows (uv):**
+- **Open WebUI / Ollama:** Admin → Tools → Add Tool → Type `MCP` → command `uv --directory /path/to/obsidian-mcp run obsidian-mcp`.
+- **LM Studio (0.3.6+):** Settings → MCP Servers → Add with the same command and `OBSIDIAN_MCP_VAULT_PATH`.
+- **Continue.dev / Cline / Roo Code:** Add the same `mcpServers` block as Claude Desktop.
+- **Streamable HTTP (remote / OpenAI Responses API):** Run `obsidian-mcp --transport streamable-http --host 127.0.0.1 --port 8000` (add `--allow-remote` only behind TLS / trusted network), then point your client at `http://<host>:8000/mcp` with `Authorization: Bearer <token>`. See [DOCS/features/streamable-http.md](DOCS/features/streamable-http.md).
 
-```json
-{
-  "mcpServers": {
-    "obsidian": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "C:\\Users\\Alice\\obsidian-mcp",
-        "run",
-        "obsidian-mcp"
-      ],
-      "env": {
-        "OBSIDIAN_MCP_VAULT_PATH": "C:\\Users\\Alice\\Documents\\MyVault"
-      }
-    }
-  }
-}
-```
-
-### Step 3 — Restart Claude Desktop
-
-Quit and relaunch Claude Desktop. You should see the 🔌 tools icon in the
-input bar. Click it to verify the `obsidian` server is listed.
-
-### Step 4 — Test it
-
-Ask Claude:
-
-> "List the notes in my vault" — calls `list_files`
-> "Create a concept note about Docker networking" — calls `create_note`
-> "Build a Dataview dashboard for my Projects folder" — calls `dataview_build_dashboard`
+</details>
 
 ---
 
-## Connect to other LLMs
+## 🖥️ Web UI Control Room
 
-### Open WebUI / Ollama
+A zero-build, zero-CDN ES-module Web UI (`232.2 KiB` total uncompressed across 24 static files) serving the package icon directly at `/brand/icon.png`.
 
-Open WebUI supports MCP servers via its tool-use settings.
+| Light Mode | Dark Mode |
+| :---: | :---: |
+| ![Overview Light](DOCS/images/01_overview_light.png) | ![Overview Dark](DOCS/images/02_overview_dark.png) |
 
-1. In Open WebUI → **Admin → Tools → Add Tool**
-2. Set **Type** to `MCP`
-3. Set **Command** to the same `uv run obsidian-mcp` command above
-4. Save and enable for your model
+| Vault Manager | Permissions Matrix |
+| :---: | :---: |
+| ![Vault Manager](DOCS/images/06_vaults_light.png) | ![Permissions Matrix](DOCS/images/07_permissions_light.png) |
 
-### Continue.dev (VS Code / JetBrains)
+<details>
+<summary><b>More screenshots (Notes, Search, Graph, Plugin Workbench, Activity, Command Palette, Review Links, Mobile)</b></summary>
 
-Add to `~/.continue/config.json`:
+| Notes (conflict guard & preview) | Search (debounced & highlighted) |
+| :---: | :---: |
+| ![Notes](DOCS/images/03_notes_light.png) | ![Search](DOCS/images/04_search_light.png) |
 
-```json
-{
-  "mcpServers": [
-    {
-      "name": "obsidian",
-      "command": "uv",
-      "args": ["--directory", "/path/to/obsidian-mcp", "run", "obsidian-mcp"],
-      "env": {
-        "OBSIDIAN_MCP_VAULT_PATH": "/path/to/vault"
-      }
-    }
-  ]
-}
-```
+| Relationship Graph (SVG pan/zoom) | Plugin Workbench (25 tools) |
+| :---: | :---: |
+| ![Graph](DOCS/images/05_graph_light.png) | ![Plugin Workbench](DOCS/images/08_plugins_workbench_light.png) |
 
-### LM Studio (local models)
+| Live Activity Log | Command Palette (`Ctrl+K`) |
+| :---: | :---: |
+| ![Activity](DOCS/images/09_activity_light.png) | ![Command Palette](DOCS/images/10_command_palette_dark.png) |
 
-LM Studio 0.3.6+ supports MCP. In **Settings → MCP Servers → Add**:
+| Review Links | Mobile (`390×844`) |
+| :---: | :---: |
+| ![Review Links](DOCS/images/12_review_links_light.png) | <img src="DOCS/images/11_mobile_overview_390.png" width="260" alt="Mobile 390px Overview" /> |
 
-- **Name:** `obsidian`
-- **Command:** `uv --directory /path/to/obsidian-mcp run obsidian-mcp`
-- **Environment:** `OBSIDIAN_MCP_VAULT_PATH=/path/to/vault`
+</details>
 
-### Cline / Roo Code (VS Code extension)
+### Views & Shortcuts
 
-In the Cline extension settings → **MCP Servers → Add Server**:
+| View | Purpose |
+|---|---|
+| **Overview** | Note & tool counts, live activity (2/3), verifiable health checks (1/3), quick actions |
+| **Notes** | Folder-grouped list, Edit/Preview, `expected_version` `409` conflict prompt, unsaved guard, `Ctrl/Cmd+S`, **Open in Obsidian** |
+| **Search** | Debounced search (`AbortController`), highlighted snippets, score badges, arrow-key navigation |
+| **Graph** | Lightweight SVG wikilink graph with pan/zoom, filter, `include_tag_edges` toggle, and `150`-node cap guard |
+| **Plugins Workbench** | Unified list-and-detail runner for all 25 Knowledge, Dataview, Tasks, Templater, Excalidraw & Omnisearch routes |
+| **Vaults** | Add / edit / test / switch / unregister vaults (shared `.env` store; write-only masked REST keys) |
+| **Permissions** | Live server-derived matrix from `permissions.py`, Admin confirmation dialog, blocked-calls banner |
+| **Activity** | Cross-process SQLite WAL feed of MCP tool calls (`ok`/`blocked`/`error`), filters, pause/resume, soft-delete **Restore** |
+| **Review Links** | Read-only table of unresolved wikilinks with one-click **Open note** |
+| **AI Rules · Settings · Docs** | Edit `.vault-rules`, inspect server/adapter status, syntax reference |
 
-```json
-{
-  "obsidian": {
-    "command": "uv",
-    "args": ["--directory", "/path/to/obsidian-mcp", "run", "obsidian-mcp"],
-    "env": {
-      "OBSIDIAN_MCP_VAULT_PATH": "/path/to/vault"
-    }
-  }
-}
-```
+**Keyboard shortcuts:** `Ctrl/Cmd + K` Command palette · `?` Shortcuts help · `↑ / ↓` Navigate · `Enter` Open · `Esc` Close dialog · `Ctrl/Cmd + S` Save note.
 
-### OpenAI-compatible APIs (GPT-4o, etc.)
-
-OpenAI's Responses API supports MCP via HTTP. Run the Web UI server which
-exposes all tools as REST endpoints, then point your OpenAI client at it.
-
-```bash
-obsidian-mcp-web   # starts at http://127.0.0.1:8765
-```
-
-```python
-from openai import OpenAI
-
-client = OpenAI()
-response = client.responses.create(
-    model="gpt-4o",
-    tools=[{
-        "type": "mcp",
-        "server_url": "http://127.0.0.1:8765",
-        "server_label": "obsidian",
-    }],
-    input="List my open tasks",
-)
-```
+> [!NOTE]
+> Switching the active vault in the Web UI updates the **Web UI process only**. Separate stdio MCP processes keep their own active vault until restarted (or addressed per call via `vault="<name>"`). Streamable HTTP sessions track active vault per `mcp-session-id`.
 
 ---
 
-## Web UI
+## 🗂️ Multiple Vaults & Local REST API
 
-The Web UI runs on `http://127.0.0.1:8765` and gives you a browser-based
-interface for all MCP tools — no Claude Desktop required.
+By default Obsidian MCP reads and writes files directly on disk (**no running Obsidian required**). To sync live through the [Local REST API plugin](https://github.com/coddingtonbear/obsidian-local-rest-api), install the plugin, copy each vault's API key, and assign a unique port per vault (`27123`, `27125`, …).
 
-```bash
-obsidian-mcp-web
-# or:
-uv run obsidian-mcp-web
-```
-
-Open `http://localhost:8765` in your browser.
-
-### Web UI views
-
-| View | What it does |
-|------|-------------|
-| **Notes** | Browse, read, and edit vault notes |
-| **Search** | Fuzzy full-text search |
-| **Knowledge** | Build MOCs, create atomic notes |
-| **Graph** | Visualise vault link relationships |
-| **Dataview** | Build dashboards, inspect fields, generate queries |
-| **Tasks** | Browse, create, complete Tasks-plugin tasks |
-| **Templater** | List, preview, apply, and create templates |
-| **Excalidraw** | Generate, edit and validate diagrams (flowcharts, architecture, concept maps, free-form); install Script Engine tools |
-| **Kanban** | Create and manage Kanban-plugin boards, lanes, and cards |
-| **Omnisearch** | Audit and optimise note discoverability |
-| **AI Rules** | Set behavioural rules the AI must follow |
-| **Docs** | Plugin syntax reference and MCP tool index |
-| **Permissions** | View/change permission profile |
-| **Settings** | REST API key, server info |
-
----
-
-## Obsidian Local REST API plugin
-
-By default the MCP server reads and writes `.md` files directly from disk
-(no Obsidian instance required). If you want live sync with a running Obsidian
-instance, install the **Local REST API** plugin.
-
-> **Using the setup wizard?** The REST API Setup screen walks you through
-> this step-by-step with in-wizard guidance.
-
-### Install the plugin
-
-1. In Obsidian → **Settings → Community plugins → Browse**
-2. Search for **"Local REST API"**
-3. Install and enable it
-4. Go to **Settings → Local REST API**
-5. Copy the **API Key**
-
-### Configure the MCP server
-
-**Option A — Environment file (.env):**
+| Mode | Behaviour | Obsidian required? |
+|---|---|---|
+| `auto` | Probes REST API at startup, falls back to direct filesystem *(default)* | No |
+| `rest` | Uses Local REST API exclusively | Yes |
+| `filesystem` | Direct file access only | No |
 
 ```env
-OBSIDIAN_MCP_ADAPTER_MODE=auto
-OBSIDIAN_MCP_ADAPTER_API_KEY=your-key-here
-OBSIDIAN_MCP_ADAPTER_HOST=127.0.0.1
-OBSIDIAN_MCP_ADAPTER_PORT=27123
-```
-
-**Option B — Web UI Settings page:**
-
-1. Open `http://localhost:8765`
-2. Click **Settings** in the sidebar
-3. Paste your API key under "Obsidian Local REST API"
-4. Click **Test connection** to verify
-5. Click **Save connection**
-
-The server will probe the REST API at startup. If Obsidian is running and the
-key is valid it uses the live API; otherwise it falls back to direct file access.
-
----
-
-## Multiple vaults
-
-One server can work with several Obsidian vaults. A single vault keeps working
-exactly as before — nothing below is needed unless you have more than one.
-
-### Configure
-
-**Shorthand** (direct file access — simplest):
-
-```env
+# Shorthand (direct filesystem access)
 OBSIDIAN_MCP_VAULTS=work=C:/Vaults/Work;personal=C:/Vaults/Personal
-OBSIDIAN_MCP_DEFAULT_VAULT=work        # optional; default is the first one
+OBSIDIAN_MCP_DEFAULT_VAULT=work
+
+# Full JSON (per-vault description, key, and port — written automatically by the wizard & Web UI)
+OBSIDIAN_MCP_VAULTS='[{"name":"work","path":"C:/Vaults/Work","description":"Client work","adapter_api_key":"KEY-A","adapter_port":27123},{"name":"personal","path":"C:/Vaults/Personal","adapter_api_key":"KEY-B","adapter_port":27125}]'
 ```
 
-**JSON** (per-vault description and REST API settings):
-
-```env
-OBSIDIAN_MCP_VAULTS='[{"name":"work","path":"C:/Vaults/Work","description":"Client projects","adapter_api_key":"KEY-FROM-WORK-VAULT","adapter_port":27123},{"name":"personal","path":"C:/Vaults/Personal","adapter_api_key":"KEY-FROM-PERSONAL-VAULT","adapter_port":27125}]'
-```
-
-Names are 1–48 letters, digits, `-`, `_` or `.` (no spaces) and are case-insensitive.
-The setup wizard and the Web UI write this for you. An existing
-`OBSIDIAN_MCP_VAULT_PATH` still works and becomes the vault named `default`.
-
-### One REST API key per vault
-
-**Every Obsidian vault runs its own Local REST API plugin**, so each vault has
-its own API key and must listen on its own port (Obsidian → Settings → Local REST
-API → port; the plugin defaults to 27123 HTTP / 27124 HTTPS, so use e.g. 27125,
-27127 for further vaults). Adapter settings are **never shared or inherited between
-vaults** — sharing one key would send reads and writes to the wrong vault. The
-server refuses to start if two vaults use the same REST endpoint, and a vault with
-no key simply uses direct file access. Only the legacy `OBSIDIAN_MCP_VAULT_PATH`
-vault uses the global `OBSIDIAN_MCP_ADAPTER_*` settings.
-
-### How the AI uses them
-
-- Tools act on the **active vault**. Every tool also accepts an optional
-  `vault="name"` argument for a one-off call, and every result carries a `vault`
-  field showing where it ran.
-- `vault_list`, `vault_switch`, `vault_status` list vaults, change the active one
-  (for the rest of the session) and check health.
-- Only the default vault is opened at startup; the others start on first use, so a
-  vault whose Obsidian is closed can't stop the server from launching.
-- Notes can't be moved between vaults with `move_note`; read the note, then
-  `create_note(vault=...)`.
-
-### Web UI and setup wizard
-
-With several vaults the Web UI shows a **Vault** switcher in the top bar, and
-*Settings → Obsidian Local REST API* edits the key, host and port of the vault you
-pick in its own dropdown (an overview lists every vault's connection). An empty key
-box keeps the stored key; only **Clear key** removes it. The setup wizard has an
-**Add another vault** button with a name, folder, API key and port per vault.
-`python -m obsidian_mcp check` reports each vault and its adapter separately.
+- Every vault runs its own REST API key and port — keys are **never shared** between vaults.
+- Nested or duplicate vault paths and duplicate REST endpoints are rejected at validation time.
+- Every MCP tool accepts an optional `vault="<name>"` override and returns a `vault` field.
 
 ---
 
-## AI Rules system
+## 🔒 AI Rules & Permissions
 
-The AI Rules system lets you define hard behavioural constraints that are
-injected as a system prompt into every MCP session. The AI reads these before
-any tool call.
+### Permission Profiles
 
-### Edit rules in the Web UI
+| Profile | Allowed operations |
+|---|---|
+| `read_only` | Read, search, list, analyze, suggest (zero writes) |
+| `safe_write` | All reads + create/update/append notes & plugin writes *(default)* |
+| `admin` | Everything above + delete, move, rename, bulk replace, tag rename |
 
-1. Open the Web UI → **AI Rules**
-2. Write one rule per line in the text area
-3. Use the preset buttons to append common rule sets:
-   - 🖥️ **HomeLab vault** — folder conventions, tags, template requirements
-   - 🧩 **Zettelkasten** — atomic notes, linking discipline, tag sparsity
-   - ✅ **GTD workflow** — inbox capture, task formatting, review cadence
-   - 🔒 **Safe mode** — confirm-before-write, read-only by default
-4. Click **Save rules**
-5. Click **System prompt preview** to see exactly what gets injected
+Switching **up** to `admin` in the Web UI always requires explicit confirmation. `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`) are exposed to MCP clients as hints; `PermissionService` remains the enforcement layer.
 
-### Edit rules manually
+### AI Rules (`.vault-rules`)
 
-Rules are stored in `.vault-rules` in the project root (plain text, one rule per line):
-
-```
-Never delete notes without explicit user confirmation.
-Always add frontmatter to new notes.
-Do not modify notes inside Archive/ unless asked.
-When creating tasks, always include a due date.
-Tag all project notes with the project name.
-```
-
-Lines starting with `#` are treated as comments and ignored.
-
-### How rules are injected
-
-At startup `__main__.py` reads `.vault-rules` and builds:
-
-```
-You are an Obsidian vault assistant with access to MCP tools...
-
-VAULT RULES — You MUST follow these rules in every action:
-  1. Never delete notes without explicit user confirmation.
-  2. Always add frontmatter to new notes.
-  ...
-
-Only deviate from these rules if the user explicitly overrides one.
-```
-
-This string is passed as `instructions=` to `FastMCP`, which MCP-compatible
-clients surface as the server-level system prompt.
+Add one plain-text rule per line in **Web UI → AI Rules** (with presets for HomeLab, Zettelkasten, GTD, and Safe mode) or edit `.vault-rules` directly. Rules are injected into the MCP server `instructions` at startup.
 
 ---
 
-## Plugin reference
+## 🧩 Plugin Reference
 
-### Dataview
+| Domain | Highlights & MCP tools |
+|---|---|
+| **Core Vault & Safety** | `read_note`, `create_note`, `update_note` (with `expected_version`), `append_note`, `str_replace_note`, `str_replace_vault`, `delete_note` (soft-delete default), `list_trash`, `restore_note`, `move_note` / `rename_note` (link-aware default), `search_notes` (FTS5/fuzzy), `list_files`, `list_folders` |
+| **Properties & Tags** | `get_properties`, `set_properties`, `delete_properties`, `list_tags`, `find_notes_by_tag`, `add_tags`, `remove_tags`, `rename_tag` |
+| **Daily & Periodic Notes** | `daily_note_get/create/append`, `periodic_note_get/create/append` (reads `.obsidian/daily-notes.json` & Periodic Notes config read-only) |
+| **Attachments & Canvas** | `list_attachments`, `read_attachment`, `save_attachment`, `find_orphan_attachments`, `canvas_read`, `canvas_create`, `canvas_add_node`, `canvas_add_edge`, `canvas_from_notes` (JSON Canvas 1.0) |
+| **Knowledge & Graphs** | `build_moc`, `create_atomic_note`, `refactor_large_note`, `suggest_backlinks`, `auto_tag`, `semantic_search`, `detect_duplicates`, `build_relationship_graph`, `suggest_para_location`, `suggest_johnny_decimal_location`, plus `graph_datachart_*` & `graph_mathematica_*` |
+| **Dataview** | `dataview_extract_fields`, `dataview_add_inline_fields`, `dataview_build_dashboard`, `create_dataview_dashboard`, `dataview_list_query`, `dataview_table_query`, `dataview_task_query` |
+| **Tasks** | `tasks_list`, `tasks_aggregate`, `tasks_create`, `tasks_complete`, `tasks_create_note` (emoji syntax: 📅 due, ⏳ scheduled, 🛫 start, ✅ done, 🔁 recurrence, ⏫🔼🔽⏬ priority) |
+| **Templater** | `templater_list_templates`, `templater_read_template`, `templater_apply`, `templater_create_template` |
+| **Excalidraw** | 14 tools (`excalidraw_get_schema`, `excalidraw_create_diagram`, `excalidraw_generate_flowchart/architecture/concept_map`, `excalidraw_edit_diagram`, `excalidraw_validate`, `excalidraw_parse_elements`, `excalidraw_add_annotation`, `excalidraw_embed_in_note`, `excalidraw_install_scripts`, `excalidraw_list_bundled_scripts`, `excalidraw_write_script`) |
+| **Kanban** | `kanban_create_board`, `kanban_create_simple_board`, `kanban_add_card`, `kanban_move_card`, `kanban_complete_card`, `kanban_read_board`, `kanban_lane_summary` |
+| **Omnisearch** | `omnisearch_suggest_aliases`, `omnisearch_add_aliases`, `omnisearch_suggest_keywords`, `omnisearch_find_poorly_indexed`, `omnisearch_optimise_note`, `omnisearch_bulk_optimise` |
+| **MCP Resources & Prompts** | Resources: `obsidian://vaults`, `obsidian://{vault}/note/{path}` (`%2F`-encoded), `obsidian://{vault}/tags` · Prompts: `daily_review`, `weekly_synthesis`, `inbox_triage`, `find_orphans`, `moc_for_topic`, `vault_health_check` |
 
-Dataview turns your notes into a queryable database. The MCP generates
-`TABLE`, `TASK`, and `LIST` query blocks, adds `key:: value` inline fields,
-and builds full dashboard notes.
+<details>
+<summary><b>Excalidraw Script Engine details & why the AI never writes raw drawing JSON</b></summary>
 
-**Key concepts:**
-- Frontmatter fields and `key:: value` inline fields are queryable
-- `FROM "folder"` scopes queries; `FROM #tag` filters by tag
-- `WHERE`, `SORT`, `LIMIT`, `GROUP BY` work like SQL
-- The MCP generates static blocks; Dataview renders them live in Obsidian
+1. Install the [Excalidraw plugin](https://github.com/zsviczian/obsidian-excalidraw-plugin) and set **Settings → Excalidraw → Script Engine** folder to `Excalidraw/Scripts`.
+2. Ask the AI: *"Install the Excalidraw scripts into my vault"* (`excalidraw_install_scripts` writes 18 bundled scripts for layout, mindmaps, connectors, boxes, styles, and vault linking).
+3. LLMs often break Excalidraw bindings/labels when emitting raw JSON. This server generates valid scenes from nodes + arrows, reads compressed drawings transparently, validates/repairs `.excalidraw.md` writes, and blocks `append_note`/`str_replace_note` on drawings.
 
-**MCP tools:** `dataview_extract_fields`, `dataview_add_inline_fields`,
-`dataview_build_dashboard`, `dataview_table_query`, `dataview_task_query`
+Full guide: [DOCS/features/excalidraw-diagrams.md](DOCS/features/excalidraw-diagrams.md).
 
-### Tasks
+</details>
 
-The Tasks plugin parses emoji-annotated checkbox lines:
-
-```
-- [ ] Review PR 📅 2026-06-20 🔼
-- [ ] Daily standup 🔁 every weekday ⏳ 2026-06-14
-- [x] Setup vault ✅ 2026-06-10
-```
-
-**Emoji reference:**
-| Emoji | Meaning |
-|-------|---------|
-| 📅 | Due date |
-| ⏳ | Scheduled date |
-| 🛫 | Start date |
-| ✅ | Done date |
-| 🔁 | Recurrence rule |
-| ⏫ 🔼 🔽 ⏬ | Priority (highest → lowest) |
-
-**MCP tools:** `tasks_list`, `tasks_aggregate`, `tasks_create`,
-`tasks_complete`, `tasks_create_note`
-
-### Templater
-
-Templater processes `<% %>` expressions when a note is opened in Obsidian.
-The MCP resolves static calls at generation time and preserves dynamic blocks.
-
-**Resolved by MCP (at generation time):**
-- `tp.date.now()` → today's ISO date
-- `tp.date.now("YYYY-MM-DD")` → today's date
-- `tp.file.title` → the note's title
-
-**Preserved for Templater (resolved when opened in Obsidian):**
-- `<%* js code %>` — any JavaScript block
-- `tp.system.prompt()` — user input dialog
-- `tp.file.cursor()` — cursor placement
-
-**Template types:** `concept` · `project` · `journal` · `meeting` · `reference` · `system`
-
-**MCP tools:** `templater_list_templates`, `templater_read_template`,
-`templater_apply`, `templater_create_template`
-
-### Excalidraw
-
-#### Prerequisites
-
-1. Install the [Excalidraw plugin](https://github.com/zsviczian/obsidian-excalidraw-plugin)
-   from Obsidian's Community Plugins browser and enable it.
-
-2. Set the **Script Engine folder** so installed scripts are discovered:
-   - Open **Settings → Excalidraw → Script Engine**
-   - Set the folder to `Excalidraw/Scripts` (must match the `scripts_folder`
-     argument used when calling `excalidraw_install_scripts`; default matches)
-
-3. Ask the AI to install the bundled scripts once:
-   > *"Install the Excalidraw scripts into my vault"*
-
-   This calls `excalidraw_install_scripts` and writes 18 Script Engine files
-   to `Excalidraw/Scripts/`. They appear immediately in Obsidian's command
-   palette as **Excalidraw Script: \<name\>** and can be assigned hotkeys.
-
-#### What the AI does vs. what scripts do
-
-The MCP and the Script Engine serve different roles and are **not** interchangeable:
-
-| Responsibility | How |
-|----------------|-----|
-| Generate a new diagram from scratch | AI calls `excalidraw_create_diagram` (any diagram), `excalidraw_generate_flowchart`, `excalidraw_generate_architecture` or `excalidraw_generate_concept_map` — produces a valid `.excalidraw.md` with bound labels and arrows |
-| Change an existing diagram | AI calls `excalidraw_edit_diagram` (add / remove / relabel / restyle) |
-| Embed a diagram inline in a note | AI calls `excalidraw_embed_in_note` — inserts `![[drawing.excalidraw.md]]` into any markdown note |
-| Install scripts for the user | AI calls `excalidraw_install_scripts` |
-| Run **Auto Layout** on a diagram | User selects elements, runs **Excalidraw Script: Auto Layout** from the command palette |
-| Add a process step interactively | User runs **Excalidraw Script: Add Next Step in Process** |
-| Write a custom automation | AI calls `excalidraw_write_script` with authored JavaScript |
-
-The AI cannot *execute* scripts — they run inside Obsidian's JavaScript
-runtime, which the MCP has no access to. The scripts are a user productivity
-layer for interactive editing after the AI generates the initial diagram.
-
-#### Bundled scripts (installed via `excalidraw_install_scripts`)
-
-**Layout & structure**
-- **Auto Layout** — ELK-powered automatic layout (layered / radial / tree). Requires internet on first run.
-- **Mindmap Builder** — Full interactive mindmap environment with sidepanel UI, keyboard shortcuts, auto-layout, and colour coding.
-- **Mindmap format** — Auto-format a left-to-right mindmap; re-spaces nodes and aligns branches.
-- **Mindmap connector** — Connect selected nodes with mindmap-style right-angle lines.
-- **Elbow connectors** — Convert selected arrows to right-angle elbow connectors.
-
-**Drawing workflow**
-- **Connect elements** — Connect two selected objects with a properly bound arrow matching source style.
-- **Box Selected Elements** — Wrap the selection in a bounding rectangle (prompts for padding).
-- **Box Each Selected Groups** — Add an individual box around each selected group.
-- **Add Next Step in Process** — Prompt for a label, create a sticky-note step, auto-connect with an arrow.
-- **Set Dimensions** — Set exact x / y / width / height on the largest selected element.
-- **Concatenate lines** — Merge two arrows or lines into one.
-
-**Conversion & editing**
-- **Convert freedraw to line** — Convert freehand drawings to editable polylines.
-- **Convert selected text elements to sticky notes** — Make text elements wrappable.
-- **Add Connector Point** — Add a bullet-point circle to each selected text element.
-- **Copy Selected Element Styles to Global** — Copy stroke/fill/font to the global toolbar.
-
-**Vault linking**
-- **Add Link to Existing File and Open** — Attach a wikilink to a selected element pointing to a vault file.
-- **Add Link to New Page and Open** — Create a new note or drawing and attach a link to a selected element.
-- **Deconstruct selected elements into new drawing** — Move selected elements to a new file and replace them with an embedded reference.
-
-#### Node types for architecture diagrams
-
-| Type | Shape | Colour |
-|------|-------|--------|
-| `service` | Rectangle | Blue |
-| `database` | Ellipse | Purple |
-| `queue` | Rectangle | Yellow |
-| `external` | Rectangle | Green |
-| `user` | Ellipse | Orange |
-| `container` | Rectangle | Grey |
-
-**Layouts:** `layered` (follows the arrows; `TB` or `LR`) · `grid` · `radial`
-
-#### Why the AI never writes diagram JSON
-
-LLMs routinely emit Excalidraw JSON that looks right but is broken: labels put
-on rectangles (Excalidraw ignores them — labels must be separate bound text
-elements), one-way arrow bindings, missing fields, absolute arrow points.
-So the model describes a diagram as a small list of nodes and arrows, and the
-server builds the full scene. If a client writes a `.excalidraw.md` through
-`create_note` / `update_note` anyway, the content is **validated and repaired**
-(or rejected with an explanation); `append_note` / `str_replace_note` refuse
-drawings. Existing drawings saved by Obsidian with *compressed JSON* are read
-transparently. Edited drawings are written as plain JSON, and Obsidian
-re-compresses them on its next save.
-
-#### MCP tools
-
-| Tool | Description |
-|------|-------------|
-| `excalidraw_get_schema` | The element format, an example and rules — call first |
-| `excalidraw_create_diagram` | Any diagram from nodes + arrows; coordinates optional (auto layout) |
-| `excalidraw_generate_flowchart` | Flowchart from steps with `next` links (start/decision/process shapes) |
-| `excalidraw_generate_architecture` | Typed nodes (service/database/queue/…) + edges |
-| `excalidraw_generate_concept_map` | Radial concept map |
-| `excalidraw_edit_diagram` | Add / remove / relabel / restyle elements in an existing drawing |
-| `excalidraw_validate` | Check a drawing for problems; `repair=true` fixes them in place |
-| `excalidraw_parse_elements` | Read an existing drawing (plain or compressed); `compact=true` for a short summary |
-| `excalidraw_add_annotation` | Add a floating text element to a drawing |
-| `excalidraw_embed_in_note` | Insert `![[drawing]]` transclusion into a markdown note |
-| `excalidraw_install_scripts` | Install bundled Script Engine files into the vault |
-| `excalidraw_list_bundled_scripts` | List all bundled scripts with descriptions |
-| `excalidraw_write_script` | Author and save a custom JavaScript Script Engine file |
-
-### Kanban
-
-#### Prerequisites
-
-Install the [Kanban plugin](https://github.com/mgmeyers/obsidian-kanban)
-from Obsidian's Community Plugins browser and enable it. No further
-configuration is required — boards work as soon as the file is created.
-
-#### File format
-
-A Kanban board is a single `.md` file with `kanban-plugin: basic` in its
-frontmatter. Each `##` heading is a lane (left-to-right column order);
-each checkbox line under a lane is a card:
+<details>
+<summary><b>Kanban board format example</b></summary>
 
 ```markdown
 ---
 kanban-plugin: basic
-title: Homelab Sprint
+title: Sprint Board
 ---
 
 ## Backlog
-
-- [ ] Migrate Plex to new NAS 🔼
+- [ ] Draft architecture doc 🔼
 
 ## In Progress
-
-- [ ] Set up Proxmox cluster 📅 2026-07-01 ⏫
+- [ ] Ship v0.4.0 📅 2026-12-30 ⏫
 
 ## Done
-
 **Complete**
-- [x] Configure Pi-hole ✅ 2026-06-18
+- [x] Add SQLite FTS5 search ✅ 2026-12-26
 ```
 
-Cards use the same emoji syntax as the **Tasks** plugin (📅 due, ⏳
-scheduled, 🔼/⏫/🔽/⏬ priority, 🔁 recurrence), so cards created here are
-also visible to `tasks_aggregate` and any Dataview `TASK` query — there's
-no separate card format to learn. A lane with a `**Complete**` marker
-line is treated as the board's done column.
+Kanban cards share the exact same emoji syntax as Tasks, so `tasks_aggregate` and Dataview `TASK` queries pick them up automatically.
 
-#### MCP tools
+</details>
 
-| Tool | Description |
-|------|-------------|
-| `kanban_create_board` | Create a full board with lanes and cards in one call |
-| `kanban_create_simple_board` | Scaffold an empty board with just lane headings |
-| `kanban_add_card` | Add a card to a lane (creates the lane if missing) |
-| `kanban_move_card` | Move a card to a different lane, preserving its dates/priority |
-| `kanban_complete_card` | Mark a card's checkbox done in place (does not move lanes) |
-| `kanban_read_board` | Parse a board into structured lanes and cards |
-| `kanban_lane_summary` | Quick card-count-per-lane summary |
-
-Note: completing a card does not automatically move it to a "Done"
-lane — call `kanban_move_card` afterwards if that's the desired result.
-
-### Omnisearch
-
-Omnisearch indexes note filenames, frontmatter, and body content.
-The MCP audits discoverability and suggests aliases and keywords.
-
-**What makes a note discoverable:**
-- Descriptive filename with spaces
-- `title:` in frontmatter (weighted highest)
-- `aliases:` list with alternative names
-- Hierarchical tags (`#home-lab/networking`)
-- Key terms repeated naturally in body
-
-**MCP tools:** `omnisearch_suggest_aliases`, `omnisearch_add_aliases`,
-`omnisearch_suggest_keywords`, `omnisearch_find_poorly_indexed`,
-`omnisearch_optimise_note`, `omnisearch_bulk_optimise`
+See [DOCS/tools-reference.md](DOCS/tools-reference.md) for the complete reference.
 
 ---
 
-## Vault adapter modes
+## 🩺 Troubleshooting
 
-| Mode | When to use | Obsidian required? |
-|------|-------------|-------------------|
-| `auto` | Default — probes REST API, falls back to filesystem | No |
-| `rest` | You always want live sync with running Obsidian | Yes |
-| `filesystem` | Server-only, no Obsidian instance | No |
+<details>
+<summary><b>Web UI returns 401 Unauthorized</b></summary>
+Open the tokenized URL printed by <code>obsidian-mcp-web</code> (<code>http://127.0.0.1:8765/#token=…</code>) or pass <code>Authorization: Bearer &lt;token&gt;</code> for API calls.
+</details>
 
-Set via `OBSIDIAN_MCP_ADAPTER_MODE` in `.env`.
+<details>
+<summary><b>Claude Desktop shows no tools</b></summary>
+Verify your OS config path, test <code>uv --directory /path/to/obsidian-mcp run obsidian-mcp</code> in a terminal (silence means it is waiting on stdio), check <code>OBSIDIAN_MCP_VAULT_PATH</code> exists, and fully quit/relaunch Claude Desktop.
+</details>
 
----
+<details>
+<summary><b>Local REST API connection fails</b></summary>
+Confirm Obsidian is running with Local REST API enabled on the configured port (default <code>27123</code>), click <b>Test</b> in Web UI → <b>Vaults</b>, or switch the vault to <code>filesystem</code> mode.
+</details>
 
-## Permission profiles
+<details>
+<summary><b>Permission denied errors</b></summary>
+Raise the active profile in the top bar (or <b>Permissions</b> view), or set <code>OBSIDIAN_MCP_PERMISSION_PROFILE=admin</code> in <code>.env</code> for delete/move/rename operations.
+</details>
 
-| Profile | Allowed operations |
-|---------|-------------------|
-| `read_only` | Read, search, list, suggest (zero writes) |
-| `safe_write` | All reads + create, update, append, all plugin writes **(default)** |
-| `admin` | All of above + delete, move, rename |
-
-Change at runtime via the Web UI **Permissions** view or the topbar dropdown.
-
----
-
-## Troubleshooting
-
-### Setup wizard won't open
-
-Ensure Python 3.11+ is installed and on your PATH:
-
-```bash
-python --version
-# or
-python3 --version
-```
-
-If the wizard opens but freezes on install, check your internet connection —
-uv and pip both require network access to download packages.
-
-### Claude Desktop shows no tools
-
-1. Check the config file path is correct for your OS
-2. Verify the `command` path — run it manually in a terminal:
-   ```bash
-   uv --directory /path/to/obsidian-mcp run obsidian-mcp
-   ```
-   It should start without error (no output is correct — it awaits stdio).
-3. Check `OBSIDIAN_MCP_VAULT_PATH` points to an existing directory.
-4. Restart Claude Desktop fully (Quit, not just close the window).
-
-### "Vault path does not exist"
-
-The path in `OBSIDIAN_MCP_VAULT_PATH` must be an absolute path to an
-existing directory. Relative paths are not supported.
-
-### REST API connection fails
-
-1. Confirm Obsidian is running with the Local REST API plugin enabled
-2. Check **Settings → Local REST API** in Obsidian for the correct port
-3. Click **Test connection** in the Web UI Settings page
-4. Ensure no firewall blocks `127.0.0.1:27123`
-5. Set `OBSIDIAN_MCP_ADAPTER_MODE=filesystem` to bypass REST entirely
-
-### Permission denied errors
-
-Your current profile doesn't allow the requested action. Change the profile
-in the Web UI topbar dropdown or set `OBSIDIAN_MCP_PERMISSION_PROFILE=admin`
-in `.env` for full access.
-
-### Dataview queries not rendering
-
-The MCP generates static markdown query blocks. Rendering requires the
-Dataview plugin to be installed and enabled in Obsidian. The blocks are
-correct markdown even without the plugin — they just display as code fences.
-
-### Tasks not showing priority / due date
-
-Ensure emoji fields come **after** the task description text. The Tasks plugin
-parses right-to-left. Example of correct order:
-
-```
-- [ ] Task text 🔁 every week ⏳ 2026-06-14 📅 2026-06-20 🔼
-```
-
-### Server Launcher tray icon not showing
-
-On Linux you may need `libappindicator` for tray support:
-
-```bash
-# Ubuntu / Debian
-sudo apt install libappindicator3-1
-
-# Fedora
-sudo dnf install libappindicator-gtk3
-```
-
-On Windows and Mac the tray icon works out of the box.
+<details>
+<summary><b>Linux tray icon missing (<code>server_launcher.py</code>)</b></summary>
+Install <code>libappindicator3-1</code> (Ubuntu/Debian) or <code>libappindicator-gtk3</code> (Fedora). Windows and macOS work out of the box.
+</details>
 
 ---
 
-## Developer docs
+## 📚 Developer Docs & Project Structure
 
-Internal technical references are in the [`DOCS/`](DOCS/) folder.
+| Document | Covers |
+|---|---|
+| [CHANGELOG.md](CHANGELOG.md) | All additions, breaking defaults, fixes, and removals |
+| [DOCS/features/web-ui.md](DOCS/features/web-ui.md) | Web UI architecture, WCAG contrast tokens, shortcuts, QA & screenshots |
+| [DOCS/features/permissions-and-web-ui.md](DOCS/features/permissions-and-web-ui.md) | Auth, Host/Origin checks, key masking, bind guards |
+| [DOCS/features/streamable-http.md](DOCS/features/streamable-http.md) | Authenticated HTTP transport & per-session vault isolation |
+| [DOCS/features/excalidraw-diagrams.md](DOCS/features/excalidraw-diagrams.md) | Diagram scene engine, validation/repair, compressed JSON |
+| [DOCS/tools-reference.md](DOCS/tools-reference.md) | Full tool reference |
+| [DOCS/backlink-index.md](DOCS/backlink-index.md) | `BacklinkIndex` persistence, watchdog updates, stats |
+| [DOCS/development.md](DOCS/development.md) | Dev setup, `pytest`, `ruff`, `mypy`, dependency policy |
 
-| Doc | What it covers |
-|-----|---------------|
-| [DOCS/codebase_reference.md](DOCS/codebase_reference.md) | Full function and class registry for every module |
-| [DOCS/backlink-index.md](DOCS/backlink-index.md) | `BacklinkIndex` architecture, cold-start persistence, watchdog live updates, thread safety, performance, logging reference |
-| [DOCS/setup-wizard.md](DOCS/setup-wizard.md) | Setup wizard and server launcher architecture, module reference, extension guide |
-| [DOCS/development.md](DOCS/development.md) | Dev setup, running the tests (`uv run pytest`), dependency policy |
-
----
-
-## Project structure
-
-```
+```text
 obsidian-mcp/
-├── DOCS/                        ← developer technical references
-│   ├── README.md                ← docs index
-│   ├── backlink-index.md        ← BacklinkIndex architecture & persistence
-│   ├── codebase_reference.md    ← full module and function registry
-│   └── setup-wizard.md          ← setup wizard & server launcher dev reference
+├── assets/                          ← README banner & demo video
+├── DOCS/                            ← Technical docs & Web UI screenshots (DOCS/images/)
 ├── src/obsidian_mcp/
-│   ├── __init__.py
-│   ├── __main__.py              ← entry points (MCP + Web UI)
-│   ├── config.py                ← settings (env vars)
-│   ├── server.py                ← FastMCP factory
-│   ├── permissions.py           ← permission profiles
-│   ├── errors.py                ← typed error classes
-│   ├── logging.py               ← structured logging
-│   ├── adapters/                ← vault I/O backends
-│   │   ├── base.py
-│   │   ├── filesystem.py        ← direct .md file access + exclusion helpers
-│   │   ├── rest_api.py          ← Obsidian Local REST API
-│   │   └── auto.py              ← probes and selects adapter
-│   ├── vault/                   ← core vault operations
-│   │   ├── service.py           ← VaultService (wires BacklinkIndex)
-│   │   ├── index.py             ← BacklinkIndex + watchdog handler
-│   │   ├── paths.py
-│   │   └── metadata.py
-│   ├── knowledge/               ← MOC, graph, PARA, duplicates
-│   │   ├── service.py
-│   │   └── analysis.py
-│   ├── plugins/                 ← plugin-aware services
-│   │   ├── dataview.py
-│   │   ├── tasks.py
-│   │   ├── templater.py
-│   │   ├── excalidraw.py
-│   │   ├── kanban.py
-│   │   └── omnisearch.py
-│   ├── tools/                   ← MCP tool registrations
-│   │   ├── core.py
-│   │   ├── knowledge.py
-│   │   └── plugins.py
-│   └── web/                     ← local Web UI
-│       ├── app.py
-│       └── static/
+│   ├── __main__.py                  ← CLI entry points (stdio / streamable-http / check)
+│   ├── auth.py                      ← Bearer token, Host/Origin, masking & bind guards
+│   ├── activity.py                  ← Cross-process SQLite WAL activity log
+│   ├── http_transport.py            ← Authenticated Streamable HTTP server
+│   ├── config.py                    ← Pydantic settings & multi-vault validation
+│   ├── permissions.py               ← read_only / safe_write / admin enforcement
+│   ├── server.py                    ← FastMCP factory + ToolAnnotations + activity wrapper
+│   ├── adapters/                    ← filesystem, rest_api, auto adapters
+│   ├── vault/                       ← service, index, atomic_io, links, search_index,
+│   │                                   properties, periodic, attachments, registry, paths
+│   ├── knowledge/                   ← MOC, graph, PARA, Johnny Decimal, duplicates
+│   ├── plugins/                     ← dataview, tasks, templater, excalidraw, kanban,
+│   │                                   omnisearch, canvas
+│   ├── tools/                       ← core, knowledge, plugins, annotations, resources
+│   └── web/
+│       ├── app.py                   ← FastAPI routes + /brand/icon.png + /favicon.ico
+│       └── static/                  ← Zero-build ES modules & split CSS
 │           ├── index.html
-│           ├── styles.css
-│           └── app.js
-├── setup_wizard.py              ← GUI setup wizard (run once to configure)
-├── server_launcher.py           ← tray icon + status panel server launcher
-├── _test_/
-│   └── unit/
-│       ├── vault/
-│       │   └── test_str_replace_vault.py
-│       └── test_setup_wizard.py
+│           ├── css/                 ← tokens.css, shell.css, components.css
+│           └── js/                  ← api, state, ui, router, main, components/, views/
+├── setup_wizard.py                  ← GUI setup wizard (multi-vault, .env, Claude Desktop)
+├── server_launcher.py               ← System tray launcher & live log panel
+├── _test_/                          ← pytest unit/integration tests + Node .mjs UI tests
 ├── .env.example
-├── .vault-rules                 ← AI behavioural rules (auto-created)
-├── pyproject.toml
-└── README.md
+├── CHANGELOG.md
+└── pyproject.toml
 ```
