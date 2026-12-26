@@ -33,7 +33,7 @@ jobs:
         run: pip install -e ".[dev]"
 
       - name: Run ruff
-        run: ruff check src
+        run: ruff check --config pyproject.toml src
 
       - name: Run pytest
         run: python -m pytest -q

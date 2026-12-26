@@ -18,7 +18,8 @@ from obsidian_mcp.vault.service import VaultService
 
 _INLINE_FIELD_RE = re.compile(r"^([A-Za-z][A-Za-z0-9_\- ]*)::[ \t]*(.+)$", re.MULTILINE)
 _TASK_RE = re.compile(
-    r"^[ \t]*[-*][ \t]+\[(?P<state>[ xX\-/])\][ \t]+(?P<text>.+?)(?:[ \t]+📅[ \t]*(?P<due>\d{4}-\d{2}-\d{2}))?(?:[ \t]+(?P<pri>[🔼🔽⏫]))?$",
+    r"^[ \t]*[-*][ \t]+\[(?P<state>[ xX\-/])\][ \t]+(?P<text>.+?)"
+    r"(?:[ \t]+📅[ \t]*(?P<due>\d{4}-\d{2}-\d{2}))?(?:[ \t]+(?P<pri>[🔼🔽⏫]))?$",
     re.MULTILINE,
 )
 

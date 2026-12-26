@@ -175,7 +175,11 @@ def _apply_replacement(
     if count > 1 and require_unique_per_note:
         return None, f"ambiguous — {count} occurrences found"
 
-    new_content = pattern.sub(new_str, content) if not require_unique_per_note else content[:matches[0].start()] + new_str + content[matches[0].end():]
+    new_content = (
+        pattern.sub(new_str, content)
+        if not require_unique_per_note
+        else content[:matches[0].start()] + new_str + content[matches[0].end():]
+    )
     return new_content, None
 
 

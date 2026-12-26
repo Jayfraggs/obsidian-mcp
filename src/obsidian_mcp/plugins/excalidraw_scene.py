@@ -522,7 +522,9 @@ def build_elements(
                         problems.append(f"{where}: {key} {ep[1]!r} is an arrow; arrows connect shapes")
             s, e_ = _endpoint(raw.get("start", raw.get("from"))), _endpoint(raw.get("end", raw.get("to")))
             if s and e_ and s[0] == "ref" and e_[0] == "ref" and s[1] == e_[1]:
-                problems.append(f"arrow {raw.get('id') or ''}: start and end are both {s[1]!r}; self-loops are not supported")
+                problems.append(
+                    f"arrow {raw.get('id') or ''}: start and end are both {s[1]!r}; self-loops are not supported"
+                )
     if problems:
         raise SkeletonError(problems)
 
@@ -871,8 +873,17 @@ def validate_scene(payload: Any) -> list[Issue]:
                 if isinstance(b, dict):
                     target = by_id.get(b.get("elementId"))
                     if target is None:
-                        add("error", "dangling_binding", f"{side} points at missing element {b.get('elementId')!r}", eid, True)
-                    elif not any(isinstance(r, dict) and r.get("id") == eid for r in (target.get("boundElements") or [])):
+                        add(
+                            "error",
+                            "dangling_binding",
+                            f"{side} points at missing element {b.get('elementId')!r}",
+                            eid,
+                            True,
+                        )
+                    elif not any(
+                        isinstance(r, dict) and r.get("id") == eid
+                        for r in (target.get("boundElements") or [])
+                    ):
                         add("error", "one_way_binding",
                             f"{side} → {target['id']!r} but that shape does not list this arrow in boundElements "
                             "(arrow would detach on drag)", eid, True)
@@ -884,7 +895,13 @@ def validate_scene(payload: Any) -> list[Issue]:
                 if cont is None:
                     add("error", "orphan_text", f"containerId {cid!r} not found", eid, True)
                 elif not any(isinstance(r, dict) and r.get("id") == eid for r in (cont.get("boundElements") or [])):
-                    add("error", "unbound_text", f"container {cid!r} does not list this text in boundElements", eid, True)
+                    add(
+                        "error",
+                        "unbound_text",
+                        f"container {cid!r} does not list this text in boundElements",
+                        eid,
+                        True,
+                    )
             if not _ID_RE.match(eid):
                 add("warning", "text_id_length",
                     f"text id {eid!r} is not 8 alphanumeric chars (Obsidian Text Elements block ref)", eid, True)
