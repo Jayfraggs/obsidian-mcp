@@ -22,7 +22,7 @@ from obsidian_mcp.auth import (
     verify_bearer_token,
 )
 from obsidian_mcp.config import AdapterMode, ObsidianMCPSettings, VaultConfig
-from obsidian_mcp.errors import ApplicationError, PermissionDeniedError
+from obsidian_mcp.errors import ApplicationError, ConflictError, PermissionDeniedError
 from obsidian_mcp.knowledge.service import KnowledgeService
 from obsidian_mcp.permissions import PermissionAction, PermissionProfile, PermissionService
 from obsidian_mcp.plugins import (
@@ -44,6 +44,7 @@ class ProfileUpdateRequest(BaseModel):
 
 class NoteContentRequest(BaseModel):
     content: str
+    expected_version: str | None = None
 
 class MOCRequest(BaseModel):
     topic: str
@@ -978,7 +979,13 @@ def create_web_app(
 
     @app.put("/api/notes/{path:path}")
     def update_note(path: str, req: NoteContentRequest):
-        return _call(PermissionAction.UPDATE_NOTE, vault.update_note, path, req.content)
+        _require(PermissionAction.UPDATE_NOTE)
+        try:
+            return vault.update_note(path, req.content, expected_version=req.expected_version)
+        except ConflictError as exc:
+            raise HTTPException(status_code=409, detail=exc.to_public_dict()) from exc
+        except ApplicationError as exc:
+            raise HTTPException(status_code=400, detail=exc.to_public_dict()) from exc
 
     @app.get("/api/search")
     def search(q: str, limit: int = 10):
@@ -996,8 +1003,12 @@ def create_web_app(
                      req.path, req.title, req.content, req.tags, req.aliases, req.source_links)
 
     @app.get("/api/tools/relationship-graph")
-    def relationship_graph():
-        return _call(PermissionAction.BUILD_RELATIONSHIP_GRAPH, knowledge.build_relationship_graph)
+    def relationship_graph(include_tag_edges: bool = False):
+        return _call(
+            PermissionAction.BUILD_RELATIONSHIP_GRAPH,
+            knowledge.build_relationship_graph,
+            include_tag_edges=include_tag_edges,
+        )
 
     # ── Dataview ──────────────────────────────────────────────────────
 

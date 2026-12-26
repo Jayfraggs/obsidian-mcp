@@ -7,10 +7,13 @@ import { navigate, startRouter } from "./router.js";
 import { state, subscribe, updateState } from "./state.js";
 import { applyTheme, cycleTheme, getSavedTheme, icon, toast } from "./ui.js";
 import { initActivityView } from "./views/activity.js";
+import { initGraphView } from "./views/graph.js";
+import { initNotesView } from "./views/notes.js";
 import { initOverviewView } from "./views/overview.js";
 import { initPermissionsView } from "./views/permissions.js";
 import { initPluginWorkbench } from "./views/plugins/workbench.js";
 import { initReviewLinksView } from "./views/review-links.js";
+import { initSearchView } from "./views/search.js";
 import { initVaultsView } from "./views/vaults.js";
 
 function initShell() {
@@ -115,6 +118,9 @@ initShell();
 initLegacyViews();
 initActivityView();
 initOverviewView();
+initNotesView();
+initSearchView();
+initGraphView();
 initPermissionsView();
 initPluginWorkbench();
 initReviewLinksView();

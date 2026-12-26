@@ -143,76 +143,7 @@ export function initLegacyViews() {
     await selectAdapterVault(e.target.value);
   }));
 
-  // ── Notes view ─────────────────────────────────────────────────────
-  async function loadNotes() {
-    const notes = await GET("/api/notes");
-    document.getElementById("notes-list").innerHTML = notes
-      .filter((p) => p.endsWith(".md"))
-      .map((p) => `<li><button type="button" data-note="${p}" title="${p}">${p}</button></li>`)
-      .join("") || '<li style="padding:12px;color:var(--muted);font-size:12px">No notes found.</li>';
-  }
-
-  async function readNote(path) {
-    const note = await GET(`/api/notes/${encodeURIComponent(path)}`);
-    document.getElementById("note-path").value = note.path;
-    document.getElementById("note-content").value = note.content;
-  }
-
-  document.getElementById("refresh-notes").addEventListener("click", safe(loadNotes));
-
-  document.getElementById("notes-list").addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-note]");
-    if (btn) safe(readNote)(btn.dataset.note);
-  });
-
-  document.getElementById("save-note").addEventListener("click", safe(async () => {
-    const path = document.getElementById("note-path").value.trim();
-    const content = document.getElementById("note-content").value;
-    if (!path) { toast("Enter a note path.", "error"); return; }
-    await PUT(`/api/notes/${encodeURIComponent(path)}`, { content });
-    toast("Note saved.", "success");
-    await loadNotes();
-  }));
-
-  document.getElementById("clear-note").addEventListener("click", () => {
-    document.getElementById("note-path").value = "";
-    document.getElementById("note-content").value = "";
-  });
-
-  // ── Search view ────────────────────────────────────────────────────
-  document.getElementById("search-btn").addEventListener("click", safe(async () => {
-    const q = document.getElementById("search-query").value.trim();
-    if (!q) return;
-    const results = await GET(`/api/search?q=${encodeURIComponent(q)}&limit=20`);
-    const div = document.getElementById("search-results");
-    if (!results.length) { div.innerHTML = '<div class="empty">No results.</div>'; return; }
-    div.innerHTML = results.map((r) => `
-      <div class="result-item" data-note="${r.path}">
-        <span class="result-path">${r.path}</span>
-        <span class="result-score">${r.score}%</span>
-        <div class="result-preview">${r.preview || ""}</div>
-      </div>`).join("");
-  }));
-
-  document.getElementById("search-results").addEventListener("click", (e) => {
-    const item = e.target.closest("[data-note]");
-    if (item) { safe(readNote)(item.dataset.note); navigate("notes"); }
-  });
-
-  document.getElementById("search-query").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") document.getElementById("search-btn").click();
-  });
-
-  // ── Knowledge & Plugin views replaced by U07 Plugin Workbench ─────
-
-  // ── Graph view ─────────────────────────────────────────────────────
-  document.getElementById("load-graph").addEventListener("click", safe(async () => {
-    const data = await GET("/api/tools/relationship-graph");
-    const nodes = data.nodes?.length || 0;
-    const edges = data.edges?.length || 0;
-    document.getElementById("graph-output").textContent =
-      `Nodes: ${nodes}  ·  Edges: ${edges}\n\n` + JSON.stringify(data, null, 2);
-  }));
+  // ── Notes, Search, Graph, Plugins replaced by dedicated U07/U08 views ──
 
   // ── Permissions view ───────────────────────────────────────────────
   async function loadPermissions() {
@@ -370,11 +301,10 @@ export function initLegacyViews() {
   });
 
   window.__obsidianMcpLegacy = {
+    ...(window.__obsidianMcpLegacy || {}),
     loadVaults,
     loadStatus,
     loadPermissions,
-    loadNotes,
-    readNote,
     loadAdapterSettings,
     loadServerInfo,
     loadRules,
@@ -386,7 +316,6 @@ export function initLegacyViews() {
       await Promise.allSettled([
         loadStatus(),
         loadPermissions(),
-        loadNotes(),
         loadAdapterSettings(),
         loadServerInfo(),
         loadRules(),
