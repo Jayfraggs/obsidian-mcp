@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from obsidian_mcp.auth import (
     build_allowed_hosts,
@@ -21,7 +21,7 @@ from obsidian_mcp.auth import (
     redact_secrets,
     verify_bearer_token,
 )
-from obsidian_mcp.config import ObsidianMCPSettings
+from obsidian_mcp.config import AdapterMode, ObsidianMCPSettings, VaultConfig
 from obsidian_mcp.errors import ApplicationError, PermissionDeniedError
 from obsidian_mcp.knowledge.service import KnowledgeService
 from obsidian_mcp.permissions import PermissionAction, PermissionProfile, PermissionService
@@ -133,8 +133,81 @@ class AdapterKeyRequest(BaseModel):
 class ActiveVaultRequest(BaseModel):
     name: str
 
+class VaultCreateRequest(BaseModel):
+    name: str
+    path: str
+    description: str = ""
+    adapter_mode: str = "auto"
+    adapter_host: str = "127.0.0.1"
+    adapter_port: int = Field(default=27123, ge=1, le=65535)
+    adapter_api_key: str = ""
+
+class VaultUpdateRequest(BaseModel):
+    name: str | None = None
+    path: str | None = None
+    description: str | None = None
+    adapter_mode: str | None = None
+    adapter_host: str | None = None
+    adapter_port: int | None = Field(default=None, ge=1, le=65535)
+    adapter_api_key: str | None = None  # None = keep existing key; "" = clear it
+
 class RulesUpdateRequest(BaseModel):
     rules: str   # raw multiline text — one rule per line
+
+
+def _probe_vault_connection(cfg: Any) -> dict[str, Any]:
+    """Probe filesystem readability and/or Obsidian Local REST API reachability.
+
+    Never returns or logs ``cfg.adapter_api_key``.
+    """
+    from obsidian_mcp.config import AdapterMode
+
+    mode = cfg.adapter_mode.value if hasattr(cfg.adapter_mode, "value") else str(cfg.adapter_mode)
+    if mode == AdapterMode.REST.value or (mode == AdapterMode.AUTO.value and cfg.adapter_api_key):
+        if not cfg.adapter_api_key:
+            return {
+                "ok": False,
+                "mode": mode,
+                "detail": "REST mode requires an API key.",
+            }
+        import httpx
+
+        url = f"http://{cfg.adapter_host}:{cfg.adapter_port}/"
+        try:
+            resp = httpx.get(
+                url,
+                headers={"Authorization": f"Bearer {cfg.adapter_api_key}"},
+                timeout=3.0,
+            )
+            ok = 200 <= resp.status_code < 400
+            return {
+                "ok": ok,
+                "mode": "rest",
+                "status_code": resp.status_code,
+                "detail": (
+                    f"REST API responded with HTTP {resp.status_code}."
+                    if ok
+                    else f"REST API returned HTTP {resp.status_code}."
+                ),
+            }
+        except Exception as exc:
+            safe_err = redact_secrets(str(exc), [cfg.adapter_api_key])
+            return {
+                "ok": False,
+                "mode": "rest",
+                "detail": f"Could not reach {url}: {safe_err}",
+            }
+
+    p = Path(cfg.path)
+    if not p.exists():
+        return {"ok": False, "mode": "filesystem", "detail": f"Folder does not exist: {p}"}
+    if not p.is_dir():
+        return {"ok": False, "mode": "filesystem", "detail": f"Path is not a directory: {p}"}
+    try:
+        next(p.iterdir(), None)
+    except OSError as exc:
+        return {"ok": False, "mode": "filesystem", "detail": f"Folder is not readable: {exc}"}
+    return {"ok": True, "mode": "filesystem", "detail": f"Folder readable: {p}"}
 
 
 # ── Factory ───────────────────────────────────────────────────────────
@@ -297,15 +370,66 @@ def create_web_app(
         return {"vault": None, "key": _state["adapter_key"], "host": _state["adapter_host"],
                 "port": _state["adapter_port"], "mode": settings.adapter_mode.value}
 
+    def _ensure_registry():
+        nonlocal vault_registry
+        if vault_registry is None:
+            from obsidian_mcp.vault.registry import VaultRegistry
+
+            assert settings.vault_path is not None
+            initial = VaultConfig(
+                name="default",
+                path=settings.vault_path,
+                adapter_mode=settings.adapter_mode,
+                adapter_api_key=_state["adapter_key"],
+                adapter_host=_state["adapter_host"],
+                adapter_port=_state["adapter_port"],
+            )
+            vault_registry = VaultRegistry([initial], default="default")
+        return vault_registry
+
     def _vaults_payload() -> dict[str, Any]:
-        if multi and vault_registry is not None:
-            return {"multi": True, "active": vault_registry.active_name,
-                    "vaults": vault_registry.list()}
-        return {"multi": False, "active": "default", "vaults": [{
-            "name": "default", "path": str(settings.vault_path), "description": "", "active": True,
-            "started": True, "rest_key_set": bool(_state["adapter_key"]),
-            "rest_host": _state["adapter_host"], "rest_port": _state["adapter_port"],
-            "adapter_mode": settings.adapter_mode.value}]}
+        if vault_registry is not None and len(vault_registry) > 1:
+            return {
+                "multi": True,
+                "active": vault_registry.active_name,
+                "vaults": vault_registry.list(),
+            }
+        if vault_registry is not None and len(vault_registry) == 1:
+            vlist = vault_registry.list()
+            return {
+                "multi": False,
+                "active": vault_registry.active_name,
+                "vaults": vlist,
+            }
+        masked = mask_secret(_state["adapter_key"])
+        return {
+            "multi": False,
+            "active": "default",
+            "vaults": [{
+                "name": "default",
+                "path": str(settings.vault_path),
+                "description": "",
+                "active": True,
+                "started": True,
+                "rest_key_set": masked["set"],
+                "rest_key_hint": masked["hint"],
+                "rest_host": _state["adapter_host"],
+                "rest_port": _state["adapter_port"],
+                "adapter_mode": settings.adapter_mode.value,
+            }],
+        }
+
+    def _parse_mode(raw: str) -> AdapterMode:
+        try:
+            return AdapterMode(raw.strip().lower())
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "invalid_mode",
+                    "message": f"Invalid adapter mode {raw!r}; use auto, filesystem, or rest.",
+                },
+            ) from exc
 
     # ── Vaults ────────────────────────────────────────────────────────
 
@@ -317,7 +441,7 @@ def create_web_app(
     @app.put("/api/vaults/active")
     def set_active_vault(req: ActiveVaultRequest):
         """Switch the vault the UI (and every API call below) works on."""
-        if not multi or vault_registry is None:
+        if vault_registry is None or len(vault_registry) <= 1:
             raise HTTPException(status_code=400, detail={"code": "single_vault",
                                 "message": "Only one vault is configured."})
         try:
@@ -325,6 +449,127 @@ def create_web_app(
         except ApplicationError as exc:
             raise HTTPException(status_code=404, detail=exc.to_public_dict()) from exc
         return _vaults_payload()
+
+    @app.post("/api/vaults", status_code=201)
+    def create_vault(req: VaultCreateRequest):
+        """Register a new vault and persist the full vault list to .env."""
+        nonlocal multi
+        _require(PermissionAction.SETTINGS_UPDATE_ADAPTER_KEY)
+        mode = _parse_mode(req.adapter_mode)
+        if mode is AdapterMode.REST and not req.adapter_api_key.strip():
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "missing_api_key", "message": "REST mode requires an API key."},
+            )
+        try:
+            cfg = VaultConfig(
+                name=req.name,
+                path=Path(req.path),
+                description=req.description.strip(),
+                adapter_mode=mode,
+                adapter_host=req.adapter_host.strip() or "127.0.0.1",
+                adapter_port=req.adapter_port,
+                adapter_api_key=req.adapter_api_key.strip(),
+            )
+            reg = _ensure_registry()
+            reg.add(cfg)
+            multi = len(reg) > 1
+            _persist_vaults_env(reg.configs())
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "invalid_vault", "message": str(exc)},
+            ) from exc
+        return _vaults_payload()
+
+    @app.put("/api/vaults/{vault_name}")
+    def update_vault(vault_name: str, req: VaultUpdateRequest):
+        """Update one vault's name, path, description, mode, or REST credentials."""
+        _require(PermissionAction.SETTINGS_UPDATE_ADAPTER_KEY)
+        reg = _ensure_registry()
+        mode = _parse_mode(req.adapter_mode) if req.adapter_mode is not None else None
+        try:
+            existing = reg.config(vault_name)
+        except ApplicationError as exc:
+            raise HTTPException(status_code=404, detail=exc.to_public_dict()) from exc
+
+        effective_mode = mode if mode is not None else existing.adapter_mode
+        effective_key = (
+            existing.adapter_api_key
+            if req.adapter_api_key is None
+            else req.adapter_api_key.strip()
+        )
+        if effective_mode is AdapterMode.REST and not effective_key:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "missing_api_key", "message": "REST mode requires an API key."},
+            )
+        try:
+            reg.update(
+                existing.name,
+                new_name=req.name,
+                path=Path(req.path) if req.path is not None else None,
+                description=req.description.strip() if req.description is not None else None,
+                adapter_mode=mode,
+                adapter_host=(req.adapter_host.strip() or "127.0.0.1") if req.adapter_host is not None else None,
+                adapter_port=req.adapter_port,
+                adapter_api_key=None if req.adapter_api_key is None else req.adapter_api_key.strip(),
+            )
+            _persist_vaults_env(reg.configs())
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "invalid_vault", "message": str(exc)},
+            ) from exc
+        return _vaults_payload()
+
+    @app.delete("/api/vaults/{vault_name}")
+    def delete_vault(vault_name: str):
+        """Unregister a vault from configuration (never deletes files on disk)."""
+        nonlocal multi
+        _require(PermissionAction.SETTINGS_UPDATE_ADAPTER_KEY)
+        if vault_registry is None:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "last_vault", "message": "Cannot remove the last configured vault."},
+            )
+        try:
+            vault_registry.remove(vault_name)
+            multi = len(vault_registry) > 1
+            _persist_vaults_env(vault_registry.configs())
+        except ApplicationError as exc:
+            raise HTTPException(status_code=404, detail=exc.to_public_dict()) from exc
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "last_vault", "message": str(exc)},
+            ) from exc
+        return _vaults_payload()
+
+    @app.post("/api/vaults/{vault_name}/test")
+    def test_vault_connection(vault_name: str):
+        """Probe one vault's filesystem readability or Local REST API reachability."""
+        if vault_registry is not None:
+            try:
+                cfg = vault_registry.config(vault_name)
+            except ApplicationError as exc:
+                raise HTTPException(status_code=404, detail=exc.to_public_dict()) from exc
+        else:
+            if vault_name.strip().lower() != "default":
+                raise HTTPException(
+                    status_code=404,
+                    detail={"code": "unknown_vault", "message": f"Unknown vault {vault_name!r}."},
+                )
+            assert settings.vault_path is not None
+            cfg = VaultConfig(
+                name="default",
+                path=settings.vault_path,
+                adapter_mode=settings.adapter_mode,
+                adapter_api_key=_state["adapter_key"],
+                adapter_host=_state["adapter_host"],
+                adapter_port=_state["adapter_port"],
+            )
+        return _probe_vault_connection(cfg)
 
     # ── Status ────────────────────────────────────────────────────────
 

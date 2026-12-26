@@ -8,6 +8,7 @@ import { applyTheme, cycleTheme, getSavedTheme, icon, toast } from "./ui.js";
 import { initActivityView } from "./views/activity.js";
 import { initOverviewView } from "./views/overview.js";
 import { initReviewLinksView } from "./views/review-links.js";
+import { initVaultsView } from "./views/vaults.js";
 
 function initShell() {
   // Theme toggle (light -> dark -> system)
@@ -112,4 +113,5 @@ initLegacyViews();
 initActivityView();
 initOverviewView();
 initReviewLinksView();
+initVaultsView();
 startRouter();

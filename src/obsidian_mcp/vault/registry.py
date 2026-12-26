@@ -214,6 +214,87 @@ class VaultRegistry:
         self.reset(old.name)
         return new
 
+    def add(self, cfg: VaultConfig) -> VaultConfig:
+        """Register a new vault after validating the full vault set."""
+        with self._lock:
+            candidate = [*self.configs(), cfg]
+            validate_vault_entries(candidate)
+            self._order.append(cfg.name)
+            self._configs[cfg.name.lower()] = cfg
+        return cfg
+
+    def update(
+        self,
+        name: str,
+        *,
+        new_name: str | None = None,
+        path: Any = None,
+        description: str | None = None,
+        adapter_mode: AdapterMode | None = None,
+        adapter_api_key: str | None = None,
+        adapter_host: str | None = None,
+        adapter_port: int | None = None,
+    ) -> VaultConfig:
+        """Update one vault's config (``None`` keeps the existing value). Resets its service."""
+        with self._lock:
+            old = self.config(name)
+            changes = {
+                k: v
+                for k, v in (
+                    ("name", new_name),
+                    ("path", path),
+                    ("description", description),
+                    ("adapter_mode", adapter_mode),
+                    ("adapter_api_key", adapter_api_key),
+                    ("adapter_host", adapter_host),
+                    ("adapter_port", adapter_port),
+                )
+                if v is not None
+            }
+            new = VaultConfig(**{**old.model_dump(), **changes})
+            validate_vault_entries([new if c.name == old.name else c for c in self.configs()])
+            idx = self._order.index(old.name)
+            self._order[idx] = new.name
+            self._configs.pop(old.name.lower(), None)
+            self._configs[new.name.lower()] = new
+            if self._active == old.name:
+                self._active = new.name
+            if self._default == old.name:
+                self._default = new.name
+            for sid, vname in list(self._session_vaults.items()):
+                if vname == old.name:
+                    self._session_vaults[sid] = new.name
+            svc = self._services.pop(old.name, None)
+        if svc is not None:
+            try:
+                svc.stop()
+            except Exception:  # pragma: no cover - best effort
+                logger.exception("Error stopping vault %r", old.name)
+        return new
+
+    def remove(self, name: str) -> str:
+        """Unregister a vault (never deletes files on disk). Refuses to remove the last vault."""
+        with self._lock:
+            cfg = self.config(name)
+            if len(self._order) <= 1:
+                raise ValueError("Cannot remove the last configured vault.")
+            self._order.remove(cfg.name)
+            self._configs.pop(cfg.name.lower(), None)
+            if self._active == cfg.name:
+                self._active = self._order[0]
+            if self._default == cfg.name:
+                self._default = self._order[0]
+            for sid, vname in list(self._session_vaults.items()):
+                if vname == cfg.name:
+                    self._session_vaults[sid] = self._active
+            svc = self._services.pop(cfg.name, None)
+        if svc is not None:
+            try:
+                svc.stop()
+            except Exception:  # pragma: no cover - best effort
+                logger.exception("Error stopping vault %r", cfg.name)
+        return cfg.name
+
     def is_started(self, name: str) -> bool:
         return self.config(name).name in self._services
 
@@ -236,14 +317,18 @@ class VaultRegistry:
 
     def describe(self, name: str, *, probe: bool = False) -> dict[str, Any]:
         """Public info about one vault.  ``probe=True`` also starts it and counts files."""
+        from obsidian_mcp.auth import mask_secret
+
         cfg = self.config(name)
+        masked = mask_secret(cfg.adapter_api_key)
         info: dict[str, Any] = {
             "name": cfg.name,
             "path": str(cfg.path),
             "description": cfg.description,
             "active": cfg.name == self.active_name,
             "started": cfg.name in self._services,
-            "rest_key_set": bool(cfg.adapter_api_key),
+            "rest_key_set": masked["set"],
+            "rest_key_hint": masked["hint"],
             "rest_host": cfg.adapter_host,
             "rest_port": cfg.adapter_port,
             "adapter_mode": cfg.adapter_mode.value,
@@ -251,6 +336,12 @@ class VaultRegistry:
         svc = self.get(cfg.name) if probe else self._services.get(cfg.name)
         if svc is not None:
             info["backend"] = getattr(getattr(svc, "_adapter", None), "backend_name", "unknown")
+            idx = getattr(svc, "_index", None)
+            if idx is not None and hasattr(idx, "stats"):
+                istats = idx.stats()
+                info["index_ready"] = bool(istats.get("ready"))
+                if istats.get("ready"):
+                    info["note_count"] = int(istats["note_count"])
             try:
                 info["file_count"] = len(svc.list_files())
             except Exception as exc:  # pragma: no cover - adapter specific

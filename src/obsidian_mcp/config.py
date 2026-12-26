@@ -116,6 +116,11 @@ def validate_vault_entries(entries: list[VaultConfig]) -> None:
             raise ValueError(f"Duplicate vault name {e.name!r} (names are case-insensitive).")
         if e.path in seen_paths:
             raise ValueError(f"Vaults {seen_paths[e.path]!r} and {e.name!r} point to the same folder: {e.path}")
+        for prev_path, prev_name in seen_paths.items():
+            if e.path.is_relative_to(prev_path) or prev_path.is_relative_to(e.path):
+                raise ValueError(
+                    f"Vaults {prev_name!r} ({prev_path}) and {e.name!r} ({e.path}) cannot be nested inside each other."
+                )
         if e.uses_rest:
             endpoint = (e.adapter_host, e.adapter_port)
             if endpoint in seen_rest:
