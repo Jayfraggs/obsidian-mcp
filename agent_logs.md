@@ -362,3 +362,27 @@
 - Updated `DOCS/tools-reference.md` and `DOCS/features/core-mcp-tools.md`.
 
 
+## 2026-12-26 - Soft Delete and Trash (Prompt 04)
+
+### Investigation
+
+- Verified Obsidian `.obsidian/app.json` `trashOption` values: `system`, `local` (`.trash/`), `none` (permanent).
+- Verified `.trash` is already in `_EXCLUDED_DIR_NAMES` (`adapters/filesystem.py`), excluding it from `list_files`, `list_folders`, `search_notes`, `BacklinkIndex`, and all downstream scans.
+- Noted discrepancy with prompt return shape: existing `delete_note` returns `{"path": vault_rel, "deleted": True}` (asserted in `test_service.py`). Preserved both keys and extended with `trashed_to`, `mode`, and `orphaned_links_from`.
+
+### Code Changes
+
+- Added `DeleteMode` (`trash` | `permanent`) and `delete_mode` setting (`OBSIDIAN_MCP_DELETE_MODE`, default `trash`) to `config.py` and `.env.example`; forwarded through `__main__.py`, `vault/registry.py`, and `tools/core.py`.
+- Added `LIST_TRASH` (`read_only`+) and `RESTORE_NOTE` (`safe_write`+) to `permissions.py`.
+- Updated `VaultService.delete_note` to move to `.trash/` with UTC timestamp collision suffix (or unlink in `permanent` mode) and report `orphaned_links_from`.
+- Added `VaultService.list_trash` (filesystem only; explicit unsupported error on REST) and `VaultService.restore_note` (refuses overwrite).
+- Filtered `.trash/` defensively in `RestApiAdapter.list_files` / `list_folders`.
+- Registered `list_trash` and `restore_note` in `tools/core.py`.
+- Added `_test_/unit/vault/test_soft_delete.py` and updated `test_service.py`.
+
+### Documentation
+
+- Updated `DOCS/tools-reference.md`.
+
+
+

@@ -84,4 +84,34 @@ Both return:
 - **REST adapter:** when `BacklinkIndex` is unavailable, candidates come from a bounded scan (first 500 `.md` notes) with a warning logged.
 - **Permissions:** `MOVE_NOTE` and `RENAME_NOTE` remain **admin-only** in `permissions.py` (covering rewrites across other notes).
 
+## Soft delete and trash (`delete_note`, `list_trash`, `restore_note`)
+
+By default (`OBSIDIAN_MCP_DELETE_MODE=trash`), `delete_note` moves notes to
+`<vault>/.trash/<relative-path>` instead of permanently unlinking them. On a name
+collision inside `.trash/`, a UTC timestamp (`-YYYYMMDDTHHMMSSZ`, with numeric suffix
+if needed) is appended before the extension.
+
+Set `OBSIDIAN_MCP_DELETE_MODE=permanent` in `.env` to opt out and permanently delete
+notes.
+
+### `delete_note` return shape
+Existing `"path"` and `"deleted": true` keys are preserved and extended with:
+
+```json
+{
+  "path": "Projects/Old.md",
+  "deleted": true,
+  "trashed_to": ".trash/Projects/Old.md",
+  "mode": "trash",
+  "orphaned_links_from": ["Index.md"]
+}
+```
+
+### Recovery tools
+- `list_trash(limit=100)` (`read_only`+): lists files in `<vault>/.trash/` (filesystem adapter only; raises `VaultOperationError` on REST because the Local REST API hides dot-folders).
+- `restore_note(trash_path, destination=None)` (`safe_write`+): restores a trashed file back into the vault. Refuses to overwrite an existing note (`NoteAlreadyExistsError`) and rejects paths outside `.trash/`.
+- `.trash/` is excluded from `list_files`, `list_folders`, `search_notes`, `BacklinkIndex`, and all scans built on `list_files()`.
+- Auto-purge / `empty_trash` is intentionally out of scope.
+
+
 
