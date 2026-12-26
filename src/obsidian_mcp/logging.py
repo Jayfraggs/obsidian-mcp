@@ -19,8 +19,8 @@ def configure_logging(log_level: LogLevel) -> logging.Logger:
         handler.setFormatter(logging.Formatter(LOG_FORMAT))
         logger.addHandler(handler)
 
-    for handler in logger.handlers:
-        handler.setLevel(log_level.value)
+    for existing_handler in logger.handlers:
+        existing_handler.setLevel(log_level.value)
 
     return logger
 

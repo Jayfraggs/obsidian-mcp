@@ -22,7 +22,7 @@ from .filesystem import FilesystemAdapter
 from .rest_api import RestApiAdapter
 
 if TYPE_CHECKING:
-    from obsidian_mcp.config import ObsidianMCPSettings
+    from obsidian_mcp.config import ObsidianMCPSettings, VaultConfig
 
 logger = logging.getLogger("obsidian_mcp.adapters.auto")
 
@@ -37,7 +37,7 @@ class AutoAdapter(ObsidianAdapter):
         )
 
     @classmethod
-    def from_settings(cls, settings: ObsidianMCPSettings) -> AutoAdapter:
+    def from_settings(cls, settings: ObsidianMCPSettings | VaultConfig) -> AutoAdapter:
         """Factory: read adapter settings and return a ready AutoAdapter.
 
         Import inside the method to avoid a circular import at module load.
@@ -46,6 +46,8 @@ class AutoAdapter(ObsidianAdapter):
 
         mode = settings.adapter_mode
         vault_path = settings.vault_path
+        if vault_path is None:
+            raise ConfigurationError("OBSIDIAN_MCP_VAULT_PATH must be set.")
 
         # ── REST-only mode ──────────────────────────────────────────────
         if mode is AdapterMode.REST:

@@ -661,27 +661,27 @@ def build_elements(
         dx, dy = ec[0] - sc[0], ec[1] - sc[1]
         dist = math.hypot(dx, dy) or 1.0
         nx, ny = -dy / dist * off, dx / dist * off
-        sp = _edge_point(s_shape, ec[0] + nx, ec[1] + ny, BIND_GAP) if s_shape else s[1]
-        ep = _edge_point(e_shape, sc[0] + nx, sc[1] + ny, BIND_GAP) if e_shape else e_[1]
+        sp: tuple[float, float] = _edge_point(s_shape, ec[0] + nx, ec[1] + ny, BIND_GAP) if s_shape else s[1]
+        end_pt: tuple[float, float] = _edge_point(e_shape, sc[0] + nx, sc[1] + ny, BIND_GAP) if e_shape else e_[1]
         sp = (sp[0] + nx, sp[1] + ny) if s_shape else sp
-        ep = (ep[0] + nx, ep[1] + ny) if e_shape else ep
+        end_pt = (end_pt[0] + nx, end_pt[1] + ny) if e_shape else end_pt
         bend: tuple[float, float] | None = None
         if a["type"] == "arrow" and s_shape and e_shape and off == 0 \
                 and s_shape.get("type") in SHAPE_TYPES and e_shape.get("type") in SHAPE_TYPES:
             blockers = [b for b in list(geom.values()) + existing
                         if isinstance(b, dict) and b.get("type") in SHAPE_TYPES
                         and b["id"] not in (s_shape["id"], e_shape["id"])]
-            bend = _route_around(sp, ep, blockers)
+            bend = _route_around(sp, end_pt, blockers)
             if bend:
                 sp = _edge_point(s_shape, bend[0], bend[1], BIND_GAP)
-                ep = _edge_point(e_shape, bend[0], bend[1], BIND_GAP)
+                end_pt = _edge_point(e_shape, bend[0], bend[1], BIND_GAP)
 
         handle = a.get("id")
         aid = make_id(handle if isinstance(handle, str)
                       else f"arrow:{(s_shape or {}).get('id', s[1])}>{(e_shape or {}).get('id', e_[1])}", used)
         style = {k: a[k] for k in _STYLE_KEYS if k in a}
         is_arrow = a["type"] == "arrow"
-        pts = [[0, 0], [_r(ep[0] - sp[0]), _r(ep[1] - sp[1])]]
+        pts: list[list[float]] = [[0, 0], [_r(end_pt[0] - sp[0]), _r(end_pt[1] - sp[1])]]
         if bend:
             pts = [[0, 0], [_r(bend[0] - sp[0]), _r(bend[1] - sp[1])], pts[1]]
         arrow = _common(
@@ -716,7 +716,7 @@ def build_elements(
             fs = float(a.get("fontSize", 14))
             wrapped = wrap_label(label, 20)
             tw, th = measure_text(wrapped, fs)
-            mx, my = ((bend[0], bend[1]) if bend else ((sp[0] + ep[0]) / 2, (sp[1] + ep[1]) / 2))
+            mx, my = ((bend[0], bend[1]) if bend else ((sp[0] + end_pt[0]) / 2, (sp[1] + end_pt[1]) / 2))
             tid = make_id(aid + ":label", used)
             txt = _text_element(
                 tid, wrapped, label, mx - tw / 2, my - th / 2, tw, th, font_size=fs,
@@ -855,7 +855,7 @@ def validate_scene(payload: Any) -> list[Issue]:
         if missing:
             add("warning", "missing_defaults", f"Missing fields: {', '.join(missing)}", eid, True)
 
-        if t != "text" and any(isinstance(e.get(k), str) and e.get(k).strip() for k in ("text", "label")):
+        if t != "text" and any(isinstance(v := e.get(k), str) and v.strip() for k in ("text", "label")):
             add("error", "inline_label",
                 f"{t} has inline text/label — Excalidraw ignores it. Labels must be bound text elements",
                 eid, True)
@@ -864,19 +864,20 @@ def validate_scene(payload: Any) -> list[Issue]:
             pts = e.get("points")
             ok = isinstance(pts, list) and len(pts) >= 2 and all(
                 isinstance(p, list) and len(p) == 2 and all(_is_num(c) for c in p) for p in pts)
-            if not ok:
+            if not ok or not isinstance(pts, list):
                 add("error", "bad_points", "points must be a list of ≥2 [x, y] pairs relative to the arrow", eid, True)
             elif pts[0] != [0, 0] and pts[0] != [0.0, 0.0]:
                 add("warning", "points_origin", "first point should be [0, 0] (points are relative to x,y)", eid, True)
             for side in ("startBinding", "endBinding"):
                 b = e.get(side)
                 if isinstance(b, dict):
-                    target = by_id.get(b.get("elementId"))
+                    bid = b.get("elementId")
+                    target = by_id.get(bid) if isinstance(bid, str) else None
                     if target is None:
                         add(
                             "error",
                             "dangling_binding",
-                            f"{side} points at missing element {b.get('elementId')!r}",
+                            f"{side} points at missing element {bid!r}",
                             eid,
                             True,
                         )
@@ -991,7 +992,7 @@ def repair_scene(payload: Any) -> tuple[dict[str, Any], list[str]]:
             e.setdefault("autoResize", True)
             e.setdefault("lineHeight", LINE_H)
             if not _is_num(e.get("width")) or not _is_num(e.get("height")) or not e.get("width"):
-                e["width"], e["height"] = measure_text(txt, e["fontSize"])
+                e["width"], e["height"] = measure_text(txt or "", e["fontSize"])
                 changes.append(f"text {e['id']}: measured size")
             if e.get("boundElements") == []:
                 e["boundElements"] = None
@@ -1005,7 +1006,7 @@ def repair_scene(payload: Any) -> tuple[dict[str, Any], list[str]]:
             pts = e.get("points")
             ok = isinstance(pts, list) and len(pts) >= 2 and all(
                 isinstance(p, list) and len(p) == 2 and all(_is_num(c) for c in p) for p in pts)
-            if not ok:
+            if not ok or not isinstance(pts, list):
                 e["points"] = [[0, 0], [_r(e.get("width", 0)), _r(e.get("height", 0))]]
                 changes.append(f"{t} {e['id']}: rebuilt points from width/height")
             elif pts[0] not in ([0, 0], [0.0, 0.0]):

@@ -1,10 +1,11 @@
 """Core MCP tool registration for Obsidian vault operations."""
 
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from obsidian_mcp.config import ObsidianMCPSettings
+from obsidian_mcp.errors import ConfigurationError
 from obsidian_mcp.plugins.excalidraw import ExcalidrawService, is_drawing_path
-from obsidian_mcp.vault.service import VaultService
+from obsidian_mcp.vault.service import ExceptionRule, VaultService
 
 CORE_TOOL_NAMES = (
     "read_note",
@@ -44,10 +45,12 @@ def register_core_tools(
         Pre-built service (with adapter wired).  When *None* a default
         filesystem-backed service is created from ``settings.vault_path``.
     """
-    service = vault_service or VaultService(
-        settings.vault_path,
-        delete_mode=settings.delete_mode,
-    )
+    if vault_service is not None:
+        service = vault_service
+    else:
+        if settings.vault_path is None:
+            raise ConfigurationError("OBSIDIAN_MCP_VAULT_PATH must be set.")
+        service = VaultService(settings.vault_path, delete_mode=settings.delete_mode)
     # Excalidraw drawings are JSON the LLM routinely gets subtly wrong; route writes
     # to them through the validating/repairing path instead of straight to disk.
     excalidraw = ExcalidrawService(service)
@@ -206,7 +209,7 @@ def register_core_tools(
             case_sensitive=case_sensitive,
             dry_run=dry_run,
             backup=backup,
-            exception_rules=exception_rules,
+            exception_rules=cast(list[ExceptionRule] | None, exception_rules),
         )
 
     @server.tool("delete_note")
@@ -249,7 +252,7 @@ def register_core_tools(
             expected_version=expected_version,
             update_links=update_links,
             dry_run=dry_run,
-            exception_rules=exception_rules,
+            exception_rules=cast(list[ExceptionRule] | None, exception_rules),
         )
 
     @server.tool("rename_note")
@@ -274,7 +277,7 @@ def register_core_tools(
             expected_version=expected_version,
             update_links=update_links,
             dry_run=dry_run,
-            exception_rules=exception_rules,
+            exception_rules=cast(list[ExceptionRule] | None, exception_rules),
         )
 
     @server.tool("search_notes")

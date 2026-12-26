@@ -42,7 +42,12 @@ def register_knowledge_tools(
         Pre-built service (with adapter wired).  When *None* a default
         filesystem-backed service is created from ``settings.vault_path``.
     """
-    service = vault_service or VaultService(settings.vault_path)
+    if vault_service is not None:
+        service = vault_service
+    else:
+        if settings.vault_path is None:
+            raise ValueError("OBSIDIAN_MCP_VAULT_PATH must be set.")
+        service = VaultService(settings.vault_path)
     knowledge_service = KnowledgeService(service)
 
     @server.tool("build_moc")

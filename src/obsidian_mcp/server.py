@@ -67,7 +67,7 @@ def create_server(
     """
     multi = vault_registry is not None and len(vault_registry) > 1
     instructions = system_prompt or _default_instructions()
-    if multi:
+    if multi and vault_registry is not None:
         instructions = f"{instructions}\n\n{vault_registry.prompt_block()}"
     # FastMCP accepts instructions= as the server-level system prompt
     server = FastMCP(
@@ -79,7 +79,7 @@ def create_server(
 
     annotated_raw = AnnotatedToolServer(server)
     registrar_server: Any = annotated_raw
-    if multi:
+    if multi and vault_registry is not None:
         from obsidian_mcp.tools.multivault import VaultAwareServer, register_vault_tools
         from obsidian_mcp.vault.registry import VaultRouter
 

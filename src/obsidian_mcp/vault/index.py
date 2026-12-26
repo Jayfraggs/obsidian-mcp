@@ -57,13 +57,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from watchdog.events import (
-    FileCreatedEvent,
-    FileDeletedEvent,
-    FileModifiedEvent,
-    FileMovedEvent,
-    FileSystemEventHandler,
-)
+from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
 from obsidian_mcp.adapters.filesystem import _is_excluded
@@ -120,7 +114,7 @@ class BacklinkIndex:
         self._forward: dict[str, set[str]] = {}
         # reverse[stem] = set of paths that link to *stem*
         self._reverse: dict[str, set[str]] = {}
-        self._observer: Observer | None = None
+        self._observer: Any = None
         self._built = False
         # Debounce state
         self._dirty = False
@@ -428,30 +422,41 @@ class _VaultEventHandler(FileSystemEventHandler):
         super().__init__()
         self._index = index
 
-    def on_created(self, event: FileCreatedEvent) -> None:
-        if event.is_directory or is_temp_file(event.src_path) or not event.src_path.endswith(".md"):
-            return
-        logger.debug("BacklinkIndex: created %s", event.src_path)
-        self._index._add_file(Path(event.src_path))
-
-    def on_deleted(self, event: FileDeletedEvent) -> None:
-        if event.is_directory or is_temp_file(event.src_path) or not event.src_path.endswith(".md"):
-            return
-        logger.debug("BacklinkIndex: deleted %s", event.src_path)
-        self._index._remove_file(self._index._rel(Path(event.src_path)))
-
-    def on_modified(self, event: FileModifiedEvent) -> None:
-        if event.is_directory or is_temp_file(event.src_path) or not event.src_path.endswith(".md"):
-            return
-        logger.debug("BacklinkIndex: modified %s", event.src_path)
-        self._index._update_file(Path(event.src_path))
-
-    def on_moved(self, event: FileMovedEvent) -> None:
+    def on_created(self, event: Any) -> None:
         if event.is_directory:
             return
-        if not is_temp_file(event.src_path) and event.src_path.endswith(".md"):
-            logger.debug("BacklinkIndex: moved (src) %s", event.src_path)
-            self._index._remove_file(self._index._rel(Path(event.src_path)))
-        if not is_temp_file(event.dest_path) and event.dest_path.endswith(".md"):
-            logger.debug("BacklinkIndex: moved (dst) %s", event.dest_path)
-            self._index._add_file(Path(event.dest_path))
+        src = event.src_path.decode() if isinstance(event.src_path, bytes) else event.src_path
+        if is_temp_file(src) or not src.endswith(".md"):
+            return
+        logger.debug("BacklinkIndex: created %s", src)
+        self._index._add_file(Path(src))
+
+    def on_deleted(self, event: Any) -> None:
+        if event.is_directory:
+            return
+        src = event.src_path.decode() if isinstance(event.src_path, bytes) else event.src_path
+        if is_temp_file(src) or not src.endswith(".md"):
+            return
+        logger.debug("BacklinkIndex: deleted %s", src)
+        self._index._remove_file(self._index._rel(Path(src)))
+
+    def on_modified(self, event: Any) -> None:
+        if event.is_directory:
+            return
+        src = event.src_path.decode() if isinstance(event.src_path, bytes) else event.src_path
+        if is_temp_file(src) or not src.endswith(".md"):
+            return
+        logger.debug("BacklinkIndex: modified %s", src)
+        self._index._update_file(Path(src))
+
+    def on_moved(self, event: Any) -> None:
+        if event.is_directory:
+            return
+        src = event.src_path.decode() if isinstance(event.src_path, bytes) else event.src_path
+        dst = event.dest_path.decode() if isinstance(event.dest_path, bytes) else event.dest_path
+        if not is_temp_file(src) and src.endswith(".md"):
+            logger.debug("BacklinkIndex: moved (src) %s", src)
+            self._index._remove_file(self._index._rel(Path(src)))
+        if not is_temp_file(dst) and dst.endswith(".md"):
+            logger.debug("BacklinkIndex: moved (dst) %s", dst)
+            self._index._add_file(Path(dst))

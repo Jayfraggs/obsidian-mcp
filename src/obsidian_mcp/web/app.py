@@ -142,7 +142,12 @@ def create_web_app(
     app = FastAPI(title="Obsidian MCP")
     multi = vault_registry is not None and len(vault_registry) > 1
 
-    vault      = vault_service or VaultService(settings.vault_path)
+    if vault_service is not None:
+        vault = vault_service
+    else:
+        if settings.vault_path is None:
+            raise ValueError("OBSIDIAN_MCP_VAULT_PATH must be set.")
+        vault = VaultService(settings.vault_path)
     knowledge  = KnowledgeService(vault)
     dataview   = DataviewService(vault)
     tasks      = TasksService(vault)
@@ -190,6 +195,7 @@ def create_web_app(
 
     def _vault_cfg(name: str | None):
         """Resolve the vault an adapter-settings request is about (multi-vault only)."""
+        assert vault_registry is not None
         try:
             return vault_registry.config(name or vault_registry.active_name)
         except ApplicationError as exc:
@@ -204,7 +210,7 @@ def create_web_app(
                 "port": _state["adapter_port"], "mode": settings.adapter_mode.value}
 
     def _vaults_payload() -> dict[str, Any]:
-        if multi:
+        if multi and vault_registry is not None:
             return {"multi": True, "active": vault_registry.active_name,
                     "vaults": vault_registry.list()}
         return {"multi": False, "active": "default", "vaults": [{
@@ -223,7 +229,7 @@ def create_web_app(
     @app.put("/api/vaults/active")
     def set_active_vault(req: ActiveVaultRequest):
         """Switch the vault the UI (and every API call below) works on."""
-        if not multi:
+        if not multi or vault_registry is None:
             raise HTTPException(status_code=400, detail={"code": "single_vault",
                                 "message": "Only one vault is configured."})
         try:
@@ -245,15 +251,16 @@ def create_web_app(
         view = _adapter_view(None)
         out = {
             "server_name": settings.server_name,
-            "vault_path": str(vault_registry.config(vault_registry.active_name).path) if multi
-                          else str(settings.vault_path),
+            "vault_path": str(vault_registry.config(vault_registry.active_name).path)
+            if multi and vault_registry is not None
+            else str(settings.vault_path),
             "permission_profile": _state["profile"].value,
             "adapter": adapter_name,
             "adapter_key_set": bool(view["key"]),
             "adapter_host": view["host"],
             "adapter_port": view["port"],
         }
-        if multi:
+        if multi and vault_registry is not None:
             out.update(vault=vault_registry.active_name, vault_count=len(vault_registry))
         if vault_error:
             out["vault_error"] = vault_error
@@ -283,7 +290,7 @@ def create_web_app(
     ):
         """Save REST API plugin connection details for one vault."""
         _require(PermissionAction.SETTINGS_UPDATE_ADAPTER_KEY)
-        if multi:
+        if multi and vault_registry is not None:
             cfg = _vault_cfg(vault_name)
             try:
                 updated = vault_registry.update_adapter(

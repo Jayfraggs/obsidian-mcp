@@ -92,7 +92,12 @@ def register_plugin_tools(
     vault_service: VaultService | None = None,
 ) -> None:
     """Register all plugin-aware tools with the MCP server."""
-    vault = vault_service or VaultService(settings.vault_path)
+    if vault_service is not None:
+        vault = vault_service
+    else:
+        if settings.vault_path is None:
+            raise ValueError("OBSIDIAN_MCP_VAULT_PATH must be set.")
+        vault = VaultService(settings.vault_path)
     templates_folder = getattr(settings, "templates_folder", "Templates")
 
     dv  = DataviewService(vault)

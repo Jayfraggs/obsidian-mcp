@@ -15,6 +15,7 @@ them when the note is opened.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -25,7 +26,7 @@ from obsidian_mcp.vault.service import VaultService
 _STATIC_TAG_RE = re.compile(r"<%[-_]?\s*(.*?)\s*[-_]?%>", re.DOTALL)
 
 # Substitutions we can resolve at generation time
-_STATIC_SUBSTITUTIONS: dict[str, str] = {
+_STATIC_SUBSTITUTIONS: dict[str, Callable[[], str]] = {
     "tp.date.now()": lambda: date.today().isoformat(),
     'tp.date.now("YYYY-MM-DD")': lambda: date.today().isoformat(),
     'tp.date.now("DD-MM-YYYY")': lambda: datetime.today().strftime("%d-%m-%Y"),
