@@ -33,7 +33,7 @@ jobs:
         run: pip install -e ".[dev]"
 
       - name: Run ruff
-        run: ruff check --config pyproject.toml src
+        run: ruff check src
 
       - name: Run pytest
         run: python -m pytest -q
@@ -58,3 +58,51 @@ jobs:
 
       - name: Run mypy (non-blocking)
         run: mypy src
+
+  wheel-smoke:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Check lockfile consistency
+        run: uv lock --check
+
+      - name: Build wheel and smoke-test in clean venv
+        shell: bash
+        run: |
+          uv build --wheel --out-dir dist-smoke
+          python -c "
+          import glob, zipfile
+          whl = glob.glob('dist-smoke/*.whl')[0]
+          with zipfile.ZipFile(whl) as z:
+              bad = [n for n in z.namelist() if n.endswith('pyproject.toml')]
+              assert not bad, f'Stale pyproject.toml in wheel: {bad}'
+          print('Wheel clean:', whl)
+          "
+          python -m venv smoke-venv
+          if [ -f smoke-venv/bin/pip ]; then
+            VENV_PY=smoke-venv/bin/python
+            VENV_BIN=smoke-venv/bin
+          else
+            VENV_PY=smoke-venv/Scripts/python.exe
+            VENV_BIN=smoke-venv/Scripts
+          fi
+          "$VENV_PY" -m pip install --quiet dist-smoke/*.whl
+          "$VENV_BIN/obsidian-mcp" --help
+          mkdir -p smoke-vault
+          OBSIDIAN_MCP_VAULT_PATH="$(pwd)/smoke-vault" "$VENV_PY" -m obsidian_mcp check
+

@@ -493,6 +493,17 @@
 
 - Added `DOCS/features/streamable-http.md` and updated `.env.example` (explicitly noting external HTTP MCP clients were not live-tested and TLS must be terminated externally).
 
+## 2026-12-26 - Dependency Cleanup, Changelog, and Release Prep (13)
+
+### Findings & Changes
+
+- Verified zero standalone `fastmcp` imports across the repo (all imports use `mcp.server.fastmcp`); removed `fastmcp>=0.1.0` from `pyproject.toml`, dropping 40 transitive packages from `uv.lock` via `uv lock`.
+- Verified stale `src/obsidian_mcp/pyproject.toml` (`0.3.0`) was both shadowing root config for `ruff` and packaged inside built wheels; deleted it (`git rm src/obsidian_mcp/pyproject.toml`). Plain `ruff check src` now uses root `pyproject.toml`.
+- Evaluated (did not change) moving `fastapi`/`uvicorn` to a `[web]` extra: `uvicorn` is a transitive dependency of `mcp`, so only `fastapi` is Web-UI-only; moving them would break `install.sh`, `install.ps1`, `README.md`, and `Run.txt`.
+- Created `CHANGELOG.md` (Keep a Changelog) summarizing Prompts 01–13 and flagging default behaviour changes under **Changed**.
+- Left `pyproject.toml` version at `0.3.1` (no bump/tag without approval); proposed next version: `0.4.0`.
+- Added `wheel-smoke` job (Ubuntu + Windows, `uv lock --check`, wheel cleanliness check, clean-venv `obsidian-mcp --help` and `python -m obsidian_mcp check`) to `.github/workflows/ci.yml`.
+
 
 
 

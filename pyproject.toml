@@ -15,7 +15,6 @@ dependencies = [
     # 2.x removed mcp.server.fastmcp (FastMCP); 1.22 is the oldest release verified with the
     # Icon API this server uses against current pydantic.
     "mcp>=1.22,<2",
-    "fastmcp>=0.1.0",
     "pydantic>=2.0",
     "pydantic-settings>=2.0",
     "python-dotenv>=1.0",
