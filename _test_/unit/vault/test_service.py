@@ -38,7 +38,13 @@ def test_update_append_and_delete_note(tmp_path: Path) -> None:
 
     deleted = service.delete_note("Note")
 
-    assert deleted == {"path": "Note.md", "deleted": True}
+    assert deleted == {
+        "path": "Note.md",
+        "deleted": True,
+        "trashed_to": ".trash/Note.md",
+        "mode": "trash",
+        "orphaned_links_from": [],
+    }
     with pytest.raises(NoteNotFoundError):
         service.read_note("Note")
 
