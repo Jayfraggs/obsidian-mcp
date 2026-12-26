@@ -113,5 +113,26 @@ Existing `"path"` and `"deleted": true` keys are preserved and extended with:
 - `.trash/` is excluded from `list_files`, `list_folders`, `search_notes`, `BacklinkIndex`, and all scans built on `list_files()`.
 - Auto-purge / `empty_trash` is intentionally out of scope.
 
+## MCP Tool Annotations
+
+Every registered MCP tool (78 in multi-vault mode, 75 in single-vault mode) declares
+a human-readable `title` and MCP `ToolAnnotations` via `AnnotatedToolServer`
+(`src/obsidian_mcp/tools/annotations.py`):
+
+- **Important:** annotations are **client hints only** (for confirmation prompts and UI
+  badges), **not enforcement**. `PermissionService` (`OBSIDIAN_MCP_PERMISSION_PROFILE`)
+  remains the enforcement layer.
+- `readOnlyHint`: derived directly from `TOOL_ACTION_MAP[name] in READ_ACTIONS`
+  (`src/obsidian_mcp/permissions.py`).
+- `destructiveHint=True`: set strictly for `delete_note`, `move_note`, `rename_note`,
+  `update_note`, and `str_replace_vault`.
+- `idempotentHint=True`: set for all read-only tools plus `update_note` and
+  `vault_switch`.
+- `openWorldHint=False`: all tools operate on the local vault (or local REST API plugin).
+
+Adding a new tool without registering it in `TOOL_ACTION_MAP` raises `KeyError` at
+server startup and fails `_test_/unit/tools/test_annotations.py` in CI.
+
+
 
 

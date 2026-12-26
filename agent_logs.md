@@ -385,4 +385,24 @@
 - Updated `DOCS/tools-reference.md`.
 
 
+## 2026-12-26 - MCP Tool Annotations (Prompt 05)
+
+### Investigation
+
+- Verified installed `mcp` (1.30.0) `FastMCP.tool(...)` accepts both `title=` and `annotations=ToolAnnotations(...)` (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`).
+- Listed all 78 registered tools in multi-vault mode via `server.list_tools()`.
+- Verified via `inspect.getsource` that `excalidraw_validate` writes when `repair=True` (classified as write), `omnisearch_optimise_note` / `omnisearch_bulk_optimise` and `graph_*_block` are read-only, and `refactor_large_note` writes when `create_notes=True`.
+
+### Code Changes
+
+- Added `src/obsidian_mcp/tools/annotations.py` (`TOOL_ACTION_MAP`, `DESTRUCTIVE_TOOLS`, `IDEMPOTENT_WRITE_TOOLS`, `human_title`, `get_tool_annotations`, `AnnotatedToolServer`).
+- Wrapped single-vault and multi-vault tool registration in `src/obsidian_mcp/server.py` with `AnnotatedToolServer`.
+- Added `_test_/unit/tools/test_annotations.py` verifying every tool has annotations/title, `readOnlyHint` matches `READ_ACTIONS`, destructive set is exact, and unmapped tools fail fast.
+
+### Documentation
+
+- Updated `DOCS/tools-reference.md` clarifying annotations are client hints, not enforcement.
+
+
+
 
