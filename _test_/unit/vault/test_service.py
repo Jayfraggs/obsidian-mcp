@@ -50,8 +50,20 @@ def test_move_and_rename_note(tmp_path: Path) -> None:
     moved = service.move_note("Inbox/Idea", "Archive/Idea")
     renamed = service.rename_note("Archive/Idea", "Better Idea")
 
-    assert moved == {"from": "Inbox/Idea.md", "to": "Archive/Idea.md"}
-    assert renamed == {"from": "Archive/Idea.md", "to": "Archive/Better Idea.md"}
+    assert moved == {
+        "from": "Inbox/Idea.md",
+        "to": "Archive/Idea.md",
+        "links_updated": [],
+        "skipped": [],
+        "ambiguous": [],
+    }
+    assert renamed == {
+        "from": "Archive/Idea.md",
+        "to": "Archive/Better Idea.md",
+        "links_updated": [],
+        "skipped": [],
+        "ambiguous": [],
+    }
     assert service.read_note("Archive/Better Idea")["content"] == "content"
 
 
