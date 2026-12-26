@@ -22,6 +22,14 @@ CORE_TOOL_NAMES = (
     "search_notes",
     "list_files",
     "list_folders",
+    "get_properties",
+    "set_properties",
+    "delete_properties",
+    "list_tags",
+    "find_notes_by_tag",
+    "add_tags",
+    "remove_tags",
+    "rename_tag",
 )
 
 
@@ -298,3 +306,75 @@ def register_core_tools(
     def list_folders():
         """List folders in the configured Obsidian vault."""
         return service.list_folders()
+
+    @server.tool("get_properties")
+    def get_properties(path: str):
+        """Return YAML frontmatter properties and version token for a note."""
+        return service.get_properties(path)
+
+    @server.tool("set_properties")
+    def set_properties(
+        path: str,
+        properties: dict[str, Any],
+        merge: bool = True,
+        expected_version: str | None = None,
+    ):
+        """Set YAML frontmatter properties surgically (preserving comments and key order)."""
+        return service.set_properties(
+            path,
+            properties,
+            merge=merge,
+            expected_version=expected_version,
+        )
+
+    @server.tool("delete_properties")
+    def delete_properties(
+        path: str,
+        keys: list[str],
+        expected_version: str | None = None,
+    ):
+        """Delete top-level YAML frontmatter keys surgically."""
+        return service.delete_properties(path, keys, expected_version=expected_version)
+
+    @server.tool("list_tags")
+    def list_tags(min_count: int = 1, nested: bool = True):
+        """List Obsidian tags across the vault with note counts."""
+        return service.list_tags(min_count=min_count, nested=nested)
+
+    @server.tool("find_notes_by_tag")
+    def find_notes_by_tag(tag: str, include_nested: bool = True):
+        """Find notes containing a tag (frontmatter or inline outside code blocks)."""
+        return service.find_notes_by_tag(tag, include_nested=include_nested)
+
+    @server.tool("add_tags")
+    def add_tags(
+        path: str,
+        tags: list[str],
+        expected_version: str | None = None,
+    ):
+        """Add validated tags to a note's frontmatter ``tags`` list."""
+        return service.add_tags(path, tags, expected_version=expected_version)
+
+    @server.tool("remove_tags")
+    def remove_tags(
+        path: str,
+        tags: list[str],
+        expected_version: str | None = None,
+    ):
+        """Remove tags from a note's frontmatter ``tags`` list (case-insensitive)."""
+        return service.remove_tags(path, tags, expected_version=expected_version)
+
+    @server.tool("rename_tag")
+    def rename_tag(
+        old: str,
+        new: str,
+        dry_run: bool = True,
+        exception_rules: list[dict[str, Any]] | None = None,
+    ):
+        """Rename a tag and its nested children across the vault (``dry_run=True`` by default)."""
+        return service.rename_tag(
+            old,
+            new,
+            dry_run=dry_run,
+            exception_rules=cast(list[ExceptionRule] | None, exception_rules),
+        )

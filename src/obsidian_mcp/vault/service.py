@@ -59,6 +59,16 @@ from obsidian_mcp.vault.index import BacklinkIndex
 from obsidian_mcp.vault.links import rewrite_links_in_text
 from obsidian_mcp.vault.metadata import extract_note_metadata
 from obsidian_mcp.vault.paths import VaultPathResolver
+from obsidian_mcp.vault.properties import (
+    coerce_tags_list,
+    delete_properties_in_text,
+    extract_all_tags,
+    parse_frontmatter_dict,
+    rename_tag_in_text,
+    set_properties_in_text,
+    tag_matches,
+    validate_tag,
+)
 from obsidian_mcp.vault.search_index import SearchIndex, fts5_available
 
 logger = logging.getLogger("obsidian_mcp.vault.service")
@@ -909,6 +919,256 @@ class VaultService:
             "ready": False,
             "note_count": None,
             "last_updated": None,
+        }
+
+    # ------------------------------------------------------------------ #
+    # Frontmatter properties & tags (Prompt 07)
+    # ------------------------------------------------------------------ #
+
+    def get_properties(self, path: str) -> dict[str, Any]:
+        """Return YAML frontmatter properties and version token for a note."""
+        note_path = self.resolver.resolve_note_path(path)
+        vault_rel = self.resolver.to_vault_relative(note_path)
+        raw = self._adapter.read_note(vault_rel)
+        if not raw.exists:
+            raise NoteNotFoundError("Note was not found.")
+        _, props = parse_frontmatter_dict(raw.content)
+        return {
+            "path": vault_rel,
+            "properties": props,
+            "version": raw.version or content_version(raw.content),
+        }
+
+    def set_properties(
+        self,
+        path: str,
+        properties: dict[str, Any],
+        *,
+        merge: bool = True,
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
+        """Set YAML frontmatter properties surgically (preserving comments/order)."""
+        note_path = self.resolver.resolve_note_path(path)
+        vault_rel = self.resolver.to_vault_relative(note_path)
+        with self._locks.lock(vault_rel):
+            raw = self._adapter.read_note(vault_rel)
+            if not raw.exists:
+                raise NoteNotFoundError("Note was not found.")
+            self._check_version(vault_rel, raw, expected_version)
+            new_content, final_props, reformatted = set_properties_in_text(
+                raw.content,
+                properties,
+                merge=merge,
+            )
+            self._adapter.write_note(vault_rel, new_content)
+            version = self._current_version(note_path, new_content)
+        if self._uses_local_filesystem():
+            self._index._update_file(note_path)
+        return {
+            "path": vault_rel,
+            "properties": final_props,
+            "reformatted": reformatted,
+            "version": version,
+        }
+
+    def delete_properties(
+        self,
+        path: str,
+        keys: list[str],
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
+        """Remove top-level YAML frontmatter keys surgically."""
+        note_path = self.resolver.resolve_note_path(path)
+        vault_rel = self.resolver.to_vault_relative(note_path)
+        with self._locks.lock(vault_rel):
+            raw = self._adapter.read_note(vault_rel)
+            if not raw.exists:
+                raise NoteNotFoundError("Note was not found.")
+            self._check_version(vault_rel, raw, expected_version)
+            new_content, removed, remaining = delete_properties_in_text(raw.content, keys)
+            if removed:
+                self._adapter.write_note(vault_rel, new_content)
+                if self._uses_local_filesystem():
+                    self._index._update_file(note_path)
+            version = self._current_version(note_path, new_content)
+        return {
+            "path": vault_rel,
+            "removed": removed,
+            "properties": remaining,
+            "reformatted": False,
+            "version": version,
+        }
+
+    def list_tags(self, min_count: int = 1, nested: bool = True) -> list[dict[str, Any]]:
+        """List tags across the vault with note counts (case-insensitive)."""
+        counts: dict[str, int] = {}
+        canonical: dict[str, str] = {}
+        for file_path in self.list_files():
+            if not file_path.lower().endswith(".md"):
+                continue
+            raw = self._adapter.read_note(file_path)
+            if not raw.exists:
+                continue
+            try:
+                fm_tags, inline_tags = extract_all_tags(raw.content)
+            except VaultOperationError:
+                continue
+            seen_in_note: set[str] = set()
+            for tag in fm_tags + inline_tags:
+                parts = tag.split("/")
+                candidates = [tag]
+                if nested and len(parts) > 1:
+                    candidates = ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
+                for cand in candidates:
+                    key = cand.lower()
+                    if key in seen_in_note:
+                        continue
+                    seen_in_note.add(key)
+                    canonical.setdefault(key, cand)
+                    counts[key] = counts.get(key, 0) + 1
+        items = [
+            {"tag": canonical[k], "count": c}
+            for k, c in counts.items()
+            if c >= max(1, min_count)
+        ]
+        return sorted(items, key=lambda x: (-int(str(x["count"])), str(x["tag"]).lower()))
+
+    def find_notes_by_tag(self, tag: str, include_nested: bool = True) -> list[str]:
+        """Return sorted vault paths containing *tag* (case-insensitive)."""
+        target = validate_tag(tag)
+        hits: list[str] = []
+        for file_path in self.list_files():
+            if not file_path.lower().endswith(".md"):
+                continue
+            raw = self._adapter.read_note(file_path)
+            if not raw.exists:
+                continue
+            try:
+                fm_tags, inline_tags = extract_all_tags(raw.content)
+            except VaultOperationError:
+                continue
+            if any(tag_matches(t, target, include_nested=include_nested) for t in fm_tags + inline_tags):
+                hits.append(file_path)
+        return sorted(hits)
+
+    def add_tags(
+        self,
+        path: str,
+        tags: list[str],
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
+        """Add validated tags to a note's frontmatter ``tags`` list (deduped, case-insensitive)."""
+        validated = [validate_tag(t) for t in tags]
+        note_path = self.resolver.resolve_note_path(path)
+        vault_rel = self.resolver.to_vault_relative(note_path)
+        with self._locks.lock(vault_rel):
+            raw = self._adapter.read_note(vault_rel)
+            if not raw.exists:
+                raise NoteNotFoundError("Note was not found.")
+            self._check_version(vault_rel, raw, expected_version)
+            _, meta = parse_frontmatter_dict(raw.content)
+            current = coerce_tags_list(meta.get("tags"))
+            existing_lower = {t.lower() for t in current}
+            added: list[str] = []
+            for t in validated:
+                if t.lower() not in existing_lower:
+                    current.append(t)
+                    existing_lower.add(t.lower())
+                    added.append(t)
+            new_content = raw.content
+            if added:
+                new_content, _, _ = set_properties_in_text(raw.content, {"tags": current}, merge=True)
+                self._adapter.write_note(vault_rel, new_content)
+                if self._uses_local_filesystem():
+                    self._index._update_file(note_path)
+            version = self._current_version(note_path, new_content)
+        return {"path": vault_rel, "tags": current, "added": added, "version": version}
+
+    def remove_tags(
+        self,
+        path: str,
+        tags: list[str],
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
+        """Remove tags from a note's frontmatter ``tags`` list (case-insensitive)."""
+        targets = {validate_tag(t).lower() for t in tags}
+        note_path = self.resolver.resolve_note_path(path)
+        vault_rel = self.resolver.to_vault_relative(note_path)
+        with self._locks.lock(vault_rel):
+            raw = self._adapter.read_note(vault_rel)
+            if not raw.exists:
+                raise NoteNotFoundError("Note was not found.")
+            self._check_version(vault_rel, raw, expected_version)
+            _, meta = parse_frontmatter_dict(raw.content)
+            current = coerce_tags_list(meta.get("tags"))
+            kept = [t for t in current if t.lower() not in targets]
+            removed = [t for t in current if t.lower() in targets]
+            new_content = raw.content
+            if removed:
+                new_content, _, _ = set_properties_in_text(raw.content, {"tags": kept}, merge=True)
+                self._adapter.write_note(vault_rel, new_content)
+                if self._uses_local_filesystem():
+                    self._index._update_file(note_path)
+            version = self._current_version(note_path, new_content)
+        return {"path": vault_rel, "tags": kept, "removed": removed, "version": version}
+
+    def rename_tag(
+        self,
+        old: str,
+        new: str,
+        *,
+        dry_run: bool = True,
+        exception_rules: list[ExceptionRule] | None = None,
+    ) -> dict[str, Any]:
+        """Rename a tag (and nested children) across the vault. ``dry_run=True`` by default."""
+        old_norm = validate_tag(old)
+        new_norm = validate_tag(new)
+        rules: list[ExceptionRule] = exception_rules or []
+        updated: list[dict[str, Any]] = []
+        skipped: list[dict[str, str]] = []
+
+        for file_path in self.list_files():
+            if not file_path.lower().endswith(".md"):
+                continue
+            raw = self._adapter.read_note(file_path)
+            if not raw.exists:
+                continue
+            matched, reason = _note_matches_exception(file_path, raw.content, rules)
+            if matched:
+                skipped.append({"path": file_path, "reason": reason})
+                continue
+            try:
+                new_content, fm_count, inline_count = rename_tag_in_text(
+                    raw.content,
+                    old_norm,
+                    new_norm,
+                )
+            except VaultOperationError as exc:
+                skipped.append({"path": file_path, "reason": str(exc)})
+                continue
+            if fm_count + inline_count == 0:
+                continue
+            if not dry_run:
+                note_path = self.resolver.resolve_note_path(file_path)
+                with self._locks.lock(file_path):
+                    self._adapter.write_note(file_path, new_content)
+                if self._uses_local_filesystem():
+                    self._index._update_file(note_path)
+            updated.append({
+                "path": file_path,
+                "frontmatter_count": fm_count,
+                "inline_count": inline_count,
+            })
+
+        return {
+            "dry_run": dry_run,
+            "old": old_norm,
+            "new": new_norm,
+            "updated": updated,
+            "skipped": skipped,
         }
 
     def find_backlinks(self, target_path: str) -> list[str]:

@@ -32,6 +32,14 @@ TOOL_ACTION_MAP: dict[str, PermissionAction] = {
     "search_notes":                     PermissionAction.SEARCH_NOTES,
     "list_files":                       PermissionAction.LIST_FILES,
     "list_folders":                     PermissionAction.LIST_FOLDERS,
+    "get_properties":                   PermissionAction.GET_PROPERTIES,
+    "set_properties":                   PermissionAction.SET_PROPERTIES,
+    "delete_properties":                PermissionAction.DELETE_PROPERTIES,
+    "list_tags":                        PermissionAction.LIST_TAGS,
+    "find_notes_by_tag":                PermissionAction.FIND_NOTES_BY_TAG,
+    "add_tags":                         PermissionAction.ADD_TAGS,
+    "remove_tags":                      PermissionAction.REMOVE_TAGS,
+    "rename_tag":                       PermissionAction.RENAME_TAG,
 
     # ── Knowledge (10) ────────────────────────────────────────────────
     "build_moc":                        PermissionAction.BUILD_MOC,
@@ -123,6 +131,7 @@ DESTRUCTIVE_TOOLS: frozenset[str] = frozenset({
     "rename_note",
     "update_note",
     "str_replace_vault",
+    "rename_tag",
 })
 
 # Non-read tools that are genuinely idempotent when called repeatedly with identical args.

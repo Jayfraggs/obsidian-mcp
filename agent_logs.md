@@ -404,5 +404,20 @@
 - Updated `DOCS/tools-reference.md` clarifying annotations are client hints, not enforcement.
 
 
+## 2026-12-26 - CI Mypy Fix, FTS5 Search Index (06), and Properties/Tags (07)
+
+### Code Changes
+
+- Fixed all 64 `mypy src` errors across 10 files (`adapters/auto.py`, `logging.py`, `plugins/excalidraw_scene.py`, `plugins/templater.py`, `server.py`, `tools/core.py`, `tools/knowledge.py`, `tools/plugins.py`, `vault/index.py`, `web/app.py`).
+- Prompt 06: added `src/obsidian_mcp/vault/search_index.py` (persistent SQLite FTS5, WAL mode, query sanitization, BM25 title boost normalised to `[50, 100)`, title/path rapidfuzz zero-hit fallback, corrupt DB rebuild, automatic fallback when FTS5 missing), `OBSIDIAN_MCP_SEARCH_BACKEND`, single watchdog observer callback in `BacklinkIndex`, `search_index` summary in `vault_status`, `_test_/bench/bench_search.py`, and `_test_/unit/vault/test_search_index.py`.
+- Measured benchmark (Linux / Py 3.12): `n=1000` fuzzy p50 `263.6ms` → FTS5 `0.14ms`; `n=5000` fuzzy p50 `1369.6ms` → FTS5 `0.15ms`.
+- Prompt 07: added `src/obsidian_mcp/vault/properties.py` (surgical YAML frontmatter edits preserving comments/order/quotes/literal blocks; Obsidian tag validation and nested rename skipping code/comments), 8 new `PermissionAction`s and `TOOL_ACTION_MAP` entries, 8 tools registered in `tools/core.py` (`get_properties`, `set_properties`, `delete_properties`, `list_tags`, `find_notes_by_tag`, `add_tags`, `remove_tags`, `rename_tag`), and `_test_/unit/vault/test_properties.py`.
+
+### Documentation
+
+- Updated `DOCS/tools-reference.md` with search index details, benchmark numbers, and all 8 property/tag tools.
+
+
+
 
 

@@ -84,6 +84,7 @@ async def test_destructive_tools_match_expected_set(tmp_path: Path) -> None:
         "rename_note",
         "update_note",
         "str_replace_vault",
+        "rename_tag",
     }
 
 

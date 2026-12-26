@@ -158,6 +158,29 @@ index (`OBSIDIAN_MCP_SEARCH_BACKEND=fts`, stored beside the backlink cache in
   - `n=1000`: build `638.5 ms` | fuzzy p50 `263.6 ms` / p95 `281.1 ms` | FTS5 p50 `0.14 ms` / p95 `2.21 ms`
   - `n=5000`: build `6781.5 ms` | fuzzy p50 `1369.6 ms` / p95 `1394.5 ms` | FTS5 p50 `0.15 ms` / p95 `9.87 ms`
 
+## Properties (frontmatter) and tags tools
+
+Surgical YAML frontmatter editing (`src/obsidian_mcp/vault/properties.py`) keeps
+untouched comments, key order, quote styles, and literal block scalars (`|`)
+byte-for-byte intact. Invalid YAML raises `VaultOperationError` without touching
+the file. All writes use `atomic_write_text` and accept `expected_version`.
+
+- **Reads (`read_only`+):**
+  - `get_properties(path)` → `{path, properties, version}`
+  - `list_tags(min_count=1, nested=True)` → `[{tag, count}]`
+  - `find_notes_by_tag(tag, include_nested=True)` → `[path, ...]`
+- **Writes (`safe_write`+):**
+  - `set_properties(path, properties, merge=True, expected_version=None)` → `{path, properties, reformatted, version}` (`reformatted=True` only when `merge=False` replaces commented YAML)
+  - `delete_properties(path, keys, expected_version=None)` → `{path, removed, properties, reformatted, version}`
+  - `add_tags(path, tags, expected_version=None)` → `{path, tags, added, version}`
+  - `remove_tags(path, tags, expected_version=None)` → `{path, tags, removed, version}`
+  - `rename_tag(old, new, dry_run=True, exception_rules=None)` → `{dry_run, old, new, updated, skipped}` (defaults to `dry_run=True`; updates frontmatter and inline `#tag` outside code/comments, including nested children `old/child` → `new/child`; honours `str_replace_vault` skip rules; marked `destructiveHint=True`).
+
+Tag rules match Obsidian: case-insensitive, nested `/` paths, frontmatter `tags`
+may be a list or comma/space-separated string, inline `#tag` ignores code blocks,
+inline code, comments, and heading markers, and purely numeric tags are invalid.
+
+
 
 
 

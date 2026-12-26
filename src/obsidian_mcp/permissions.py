@@ -31,6 +31,14 @@ class PermissionAction(StrEnum):
     RENAME_NOTE                      = "rename_note"
     LIST_TRASH                       = "list_trash"
     RESTORE_NOTE                     = "restore_note"
+    GET_PROPERTIES                   = "get_properties"
+    SET_PROPERTIES                   = "set_properties"
+    DELETE_PROPERTIES                = "delete_properties"
+    LIST_TAGS                        = "list_tags"
+    FIND_NOTES_BY_TAG                = "find_notes_by_tag"
+    ADD_TAGS                         = "add_tags"
+    REMOVE_TAGS                      = "remove_tags"
+    RENAME_TAG                       = "rename_tag"
     BUILD_MOC                        = "build_moc"
     CREATE_ATOMIC_NOTE               = "create_atomic_note"
     REFACTOR_LARGE_NOTE_CREATE       = "refactor_large_note_create"
@@ -78,6 +86,9 @@ READ_ACTIONS = frozenset({
     PermissionAction.LIST_FOLDERS,
     PermissionAction.SEARCH_NOTES,
     PermissionAction.LIST_TRASH,
+    PermissionAction.GET_PROPERTIES,
+    PermissionAction.LIST_TAGS,
+    PermissionAction.FIND_NOTES_BY_TAG,
     PermissionAction.BUILD_RELATIONSHIP_GRAPH,
     PermissionAction.DETECT_DUPLICATES,
     PermissionAction.SUGGEST_BACKLINKS,
@@ -102,6 +113,11 @@ SAFE_WRITE_ACTIONS = READ_ACTIONS | frozenset({
     PermissionAction.UPDATE_NOTE,
     PermissionAction.APPEND_NOTE,
     PermissionAction.RESTORE_NOTE,
+    PermissionAction.SET_PROPERTIES,
+    PermissionAction.DELETE_PROPERTIES,
+    PermissionAction.ADD_TAGS,
+    PermissionAction.REMOVE_TAGS,
+    PermissionAction.RENAME_TAG,
     PermissionAction.BUILD_MOC,
     PermissionAction.CREATE_ATOMIC_NOTE,
     PermissionAction.CREATE_DATAVIEW_DASHBOARD,
