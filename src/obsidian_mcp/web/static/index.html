@@ -571,16 +571,14 @@
 
     <!-- ══ PERMISSIONS ════════════════════════════════════════════════ -->
     <section id="view-permissions" class="view">
-      <div class="view-header"><h2>Permissions</h2><p>Actions allowed or blocked by the active profile.</p></div>
-      <div class="perm-grid">
-        <div class="card">
-          <div class="card-title">Allowed <span class="badge" id="allowed-count">0</span></div>
-          <ul class="perm-list" id="allowed-actions"></ul>
+      <div class="view-header">
+        <div>
+          <h1>Permissions</h1>
+          <p>Choose what connected AI clients are allowed to do on this vault.</p>
         </div>
-        <div class="card">
-          <div class="card-title">Blocked <span class="badge" id="blocked-count">0</span></div>
-          <ul class="perm-list" id="blocked-actions"></ul>
-        </div>
+      </div>
+      <div id="permissions-root">
+        <div class="card"><p class="hint">Loading permission matrix…</p></div>
       </div>
     </section>
 

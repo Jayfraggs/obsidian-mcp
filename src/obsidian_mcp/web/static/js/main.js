@@ -7,6 +7,7 @@ import { state, subscribe, updateState } from "./state.js";
 import { applyTheme, cycleTheme, getSavedTheme, icon, toast } from "./ui.js";
 import { initActivityView } from "./views/activity.js";
 import { initOverviewView } from "./views/overview.js";
+import { initPermissionsView } from "./views/permissions.js";
 import { initReviewLinksView } from "./views/review-links.js";
 import { initVaultsView } from "./views/vaults.js";
 
@@ -112,6 +113,7 @@ initShell();
 initLegacyViews();
 initActivityView();
 initOverviewView();
+initPermissionsView();
 initReviewLinksView();
 initVaultsView();
 startRouter();

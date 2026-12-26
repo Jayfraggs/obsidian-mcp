@@ -257,7 +257,7 @@ export function initOverviewView() {
       setTimeout(refresh, 150);
     }
   });
-  document.getElementById("profile-select")?.addEventListener("change", () => {
+  document.getElementById("profile")?.addEventListener("change", () => {
     if (isActive) setTimeout(refresh, 150);
   });
 

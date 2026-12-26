@@ -712,6 +712,73 @@ def create_web_app(
         _state["profile"] = req.profile
         return _perm().summary()
 
+    @app.get("/api/permissions/matrix")
+    def get_permissions_matrix():
+        """Full tool permission matrix derived from permissions.py and annotations.py."""
+        from obsidian_mcp.permissions import READ_ACTIONS
+        from obsidian_mcp.tools.annotations import DESTRUCTIVE_TOOLS, TOOL_ACTION_MAP, human_title
+
+        profiles_meta = [
+            (
+                PermissionProfile.READ_ONLY,
+                "Read only",
+                "AI clients can browse, search, and read notes, tags, tasks, and graphs without making any edits.",
+            ),
+            (
+                PermissionProfile.SAFE_WRITE,
+                "Safe write",
+                "AI clients can read, create, and append notes and run plugin helpers. "
+                "Delete, rename, move, and destructive overwrites stay blocked.",
+            ),
+            (
+                PermissionProfile.ADMIN,
+                "Admin",
+                "Full access including deleting, renaming, moving notes, bulk find-and-replace, and tag renames.",
+            ),
+        ]
+        services = {prof: PermissionService(prof) for prof, _, _ in profiles_meta}
+
+        tools: list[dict[str, Any]] = []
+        group_counts = {"read": 0, "write": 0, "destructive": 0}
+        for tool_name, action in sorted(TOOL_ACTION_MAP.items()):
+            if tool_name in DESTRUCTIVE_TOOLS:
+                group = "destructive"
+            elif action in READ_ACTIONS:
+                group = "read"
+            else:
+                group = "write"
+            group_counts[group] += 1
+            allowed_map = {
+                prof.value: services[prof].is_allowed(action)
+                for prof, _, _ in profiles_meta
+            }
+            tools.append({
+                "tool": tool_name,
+                "title": human_title(tool_name),
+                "action": action.value,
+                "group": group,
+                "allowed": allowed_map,
+            })
+
+        profiles = [
+            {
+                "id": prof.value,
+                "label": label,
+                "description": desc,
+                "allowed_count": sum(1 for t in tools if t["allowed"][prof.value]),
+                "total_count": len(tools),
+            }
+            for prof, label, desc in profiles_meta
+        ]
+        return {
+            "active_profile": _state["profile"].value,
+            "total": len(tools),
+            "groups": group_counts,
+            "profiles": profiles,
+            "tools": tools,
+            "per_tool_overrides_supported": False,
+        }
+
     # ── Activity log (U02) ────────────────────────────────────────────
 
     @app.get("/api/activity")

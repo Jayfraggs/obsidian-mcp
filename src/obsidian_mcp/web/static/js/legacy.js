@@ -2,35 +2,57 @@
 import { GET, POST, PUT } from "./api.js";
 import { navigate } from "./router.js";
 import { state as S, updateState } from "./state.js";
-import { safe, toast } from "./ui.js";
+import { confirmDialog, safe, toast } from "./ui.js";
 
 export function initLegacyViews() {
   // ── Permission profile ─────────────────────────────────────────────
   function renderPermissions(summary) {
     S.profile = summary.profile;
     updateState({ profile: summary.profile, blockedActions: summary.blocked_actions || [], allowedActions: summary.allowed_actions || [] });
-    document.getElementById("profile").value = summary.profile;
+    const sel = document.getElementById("profile");
+    if (sel) sel.value = summary.profile;
 
     const allowed = summary.allowed_actions || [];
     const blocked = summary.blocked_actions || [];
 
-    document.getElementById("allowed-count").textContent = allowed.length;
-    document.getElementById("blocked-count").textContent = blocked.length;
-    document.getElementById("allowed-actions").innerHTML = allowed
-      .map((a) => `<li class="allowed">✓ ${a}</li>`).join("");
-    document.getElementById("blocked-actions").innerHTML = blocked
-      .map((a) => `<li class="blocked">✗ ${a}</li>`).join("");
+    const allowedCount = document.getElementById("allowed-count");
+    const blockedCount = document.getElementById("blocked-count");
+    const allowedList = document.getElementById("allowed-actions");
+    const blockedList = document.getElementById("blocked-actions");
+    if (allowedCount) allowedCount.textContent = allowed.length;
+    if (blockedCount) blockedCount.textContent = blocked.length;
+    if (allowedList) allowedList.innerHTML = allowed.map((a) => `<li class="allowed">✓ ${a}</li>`).join("");
+    if (blockedList) blockedList.innerHTML = blocked.map((a) => `<li class="blocked">✗ ${a}</li>`).join("");
 
     const writeBlocked = S.blockedActions.includes("update_note");
-    document.getElementById("save-note").disabled = writeBlocked;
+    const saveNoteBtn = document.getElementById("save-note");
+    if (saveNoteBtn) saveNoteBtn.disabled = writeBlocked;
   }
 
-  document.getElementById("profile").addEventListener("change", async (e) => {
+  document.getElementById("profile")?.addEventListener("change", async (e) => {
+    const next = e.target.value;
+    const prev = S.profile || "safe_write";
+    if (next === "admin" && prev !== "admin") {
+      const ok = await confirmDialog({
+        title: "Switch to Admin profile?",
+        body: "Admin enables destructive actions (delete, rename, move, bulk replace, and tag renames) for all connected AI clients on this machine for this vault.",
+        confirmLabel: "Switch to Admin",
+        danger: true,
+      });
+      if (!ok) {
+        e.target.value = prev;
+        return;
+      }
+    }
     try {
-      const summary = await PUT("/api/permissions/profile", { profile: e.target.value });
+      const summary = await PUT("/api/permissions/profile", { profile: next });
       renderPermissions(summary);
-      toast("Permission profile updated.", "success");
-    } catch (err) { toast(err.message, "error"); }
+      toast(`Permission profile set to ${next.replace("_", " ")}.`, "success");
+      window.dispatchEvent(new CustomEvent("obsidian:profile-changed", { detail: { profile: summary.profile } }));
+    } catch (err) {
+      e.target.value = prev;
+      toast(err.message, "error");
+    }
   });
 
   // ── Status bar ─────────────────────────────────────────────────────
