@@ -38,3 +38,10 @@ to all tools and the web app.
 - `knowledge/analysis.py`, `knowledge/service.py`
 - `web/static/` (all frontend assets)
 - Every tool name, signature, and return shape
+
+## Atomic writes & concurrency (Prompt 02)
+
+- `RawNote` gained an optional `version: str | None = None` field (`sha256:<hex>`).
+- `FilesystemAdapter` writes via `vault/atomic_io.py:atomic_write_text` (temp file + `fsync` + `os.replace`, `PermissionError` retries, mode preservation, CRLF/LF preservation) and excludes atomic temp files in `_is_excluded`.
+- `RestApiAdapter` computes `version` from response bytes and raises `PartialOperationError` naming both paths if `move_note` writes the destination but fails to delete the source. Because the Local REST API lacks conditional PUT (`If-Match`), `expected_version` checks re-read before writing (narrowing, not eliminating, the race window).
+

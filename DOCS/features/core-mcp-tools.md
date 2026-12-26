@@ -24,6 +24,8 @@ The implementation parses common file patterns used by Dataview, Tasks, Template
 
 All paths are vault-relative and must resolve inside the configured vault. Operations reject path traversal, absolute paths, empty paths, duplicate creates, missing files, and invalid destination paths.
 
+Filesystem note writes go through `atomic_write_text` (`obsidian_mcp.vault.atomic_io`): hidden non-`.md` temp file in the same directory, flush + `os.fsync`, mode preservation, `os.replace` with `PermissionError` retry/backoff (for Windows file locks), and cleanup on failure. Existing CRLF/LF line endings are preserved on write (new files use LF). Mutating `VaultService` calls accept optional `expected_version` (SHA-256 token returned by `read_note`) to raise `ConflictError` on stale writes, and serialize read-modify-write sequences with per-path `RLock`s (`PathLockRegistry`).
+
 ## Testing
 
 Tests live under `_test_` and cover path safety, metadata extraction, the service layer, and tool registration behavior.

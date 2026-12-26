@@ -320,3 +320,24 @@
 ### Documentation
 
 - Updated `DOCS/development.md` with local lint/mypy commands, the `--config pyproject.toml` note, and the CI workflow matrix.
+
+
+## 2026-12-26 - Atomic Writes and Stale-Write Protection (Prompt 02)
+
+### Investigation
+
+- Audited all write paths (`filesystem.py:78,86,91`, `service.py:563`, `index.py:336`, plus non-vault writers in `setup_wizard.py` and `web/app.py`). Kept `index.py:336` as direct write (explicitly documented WinError 5 rationale in `%TEMP%`).
+- Confirmed CRLF bug: default `Path.read_text` normalises CRLF to LF on read; default `Path.write_text` writes LF on Linux/macOS (silently stripping CRLF) and converts LF to CRLF on Windows.
+- Confirmed `mcp` 1.30.0 executes sync FastMCP tools directly on the event loop, while FastAPI Web UI runs sync routes in worker threads concurrently; added per-path `RLock` registry (`PathLockRegistry`).
+
+### Code Changes
+
+- Added `src/obsidian_mcp/vault/atomic_io.py`: `atomic_write_text`, `is_temp_file`, `detect_line_ending`, `normalize_newlines`, `decode_universal_newlines`, `content_version` (`sha256:<hex>`), `file_version`, and `PathLockRegistry`.
+- Added `ConflictError` (`ErrorCode.CONFLICT`) and `PartialOperationError` (`ErrorCode.PARTIAL_OPERATION_FAILED`) to `errors.py`.
+- Added optional `version: str | None = None` to `RawNote` (`adapters/base.py`).
+- Updated `FilesystemAdapter`, `RestApiAdapter`, `BacklinkIndex` watchdog handlers, `VaultService`, `tools/core.py`, and `ExcalidrawService.write_raw`.
+
+### Documentation
+
+- Updated `DOCS/tools-reference.md`, `DOCS/features/core-mcp-tools.md`, and `DOCS/features/ADAPTER_INTEGRATION.md`.
+
