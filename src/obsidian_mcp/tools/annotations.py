@@ -40,6 +40,12 @@ TOOL_ACTION_MAP: dict[str, PermissionAction] = {
     "add_tags":                         PermissionAction.ADD_TAGS,
     "remove_tags":                      PermissionAction.REMOVE_TAGS,
     "rename_tag":                       PermissionAction.RENAME_TAG,
+    "daily_note_get":                   PermissionAction.DAILY_NOTE_GET,
+    "daily_note_create":                PermissionAction.DAILY_NOTE_CREATE,
+    "daily_note_append":                PermissionAction.DAILY_NOTE_APPEND,
+    "periodic_note_get":                PermissionAction.DAILY_NOTE_GET,
+    "periodic_note_create":             PermissionAction.DAILY_NOTE_CREATE,
+    "periodic_note_append":             PermissionAction.DAILY_NOTE_APPEND,
 
     # ── Knowledge (10) ────────────────────────────────────────────────
     "build_moc":                        PermissionAction.BUILD_MOC,
@@ -138,6 +144,8 @@ DESTRUCTIVE_TOOLS: frozenset[str] = frozenset({
 IDEMPOTENT_WRITE_TOOLS: frozenset[str] = frozenset({
     "update_note",
     "vault_switch",
+    "daily_note_create",
+    "periodic_note_create",
 })
 
 _ACRONYMS: dict[str, str] = {

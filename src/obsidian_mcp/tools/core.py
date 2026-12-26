@@ -30,6 +30,12 @@ CORE_TOOL_NAMES = (
     "add_tags",
     "remove_tags",
     "rename_tag",
+    "daily_note_get",
+    "daily_note_create",
+    "daily_note_append",
+    "periodic_note_get",
+    "periodic_note_create",
+    "periodic_note_append",
 )
 
 
@@ -378,3 +384,56 @@ def register_core_tools(
             dry_run=dry_run,
             exception_rules=cast(list[ExceptionRule] | None, exception_rules),
         )
+
+    @server.tool("daily_note_get")
+    def daily_note_get(date: str | None = None):
+        """Read today's daily note (or ISO ``YYYY-MM-DD`` *date*, server-local timezone)."""
+        return service.daily_note_get(date=date)
+
+    @server.tool("daily_note_create")
+    def daily_note_create(date: str | None = None):
+        """Idempotently create a daily note using vault config; returns existing note if present."""
+        return service.daily_note_create(date=date)
+
+    @server.tool("daily_note_append")
+    def daily_note_append(
+        content: str,
+        date: str | None = None,
+        section: str | None = None,
+        expected_version: str | None = None,
+    ):
+        """Append content to a daily note (creating it if missing) and optional heading *section*."""
+        return service.daily_note_append(
+            content,
+            date=date,
+            section=section,
+            expected_version=expected_version,
+        )
+
+    @server.tool("periodic_note_get")
+    def periodic_note_get(period: str, date: str | None = None):
+        """Read a ``daily``, ``weekly``, or ``monthly`` note for ISO ``YYYY-MM-DD`` *date*."""
+        return service.periodic_note_get(period, date=date)
+
+    @server.tool("periodic_note_create")
+    def periodic_note_create(period: str, date: str | None = None):
+        """Idempotently create a ``daily``, ``weekly``, or ``monthly`` note using vault config."""
+        return service.periodic_note_create(period, date=date)
+
+    @server.tool("periodic_note_append")
+    def periodic_note_append(
+        period: str,
+        content: str,
+        date: str | None = None,
+        section: str | None = None,
+        expected_version: str | None = None,
+    ):
+        """Append content to a ``daily``, ``weekly``, or ``monthly`` note and optional *section*."""
+        return service.periodic_note_append(
+            period,
+            content,
+            date=date,
+            section=section,
+            expected_version=expected_version,
+        )
+

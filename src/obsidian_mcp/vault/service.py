@@ -59,6 +59,15 @@ from obsidian_mcp.vault.index import BacklinkIndex
 from obsidian_mcp.vault.links import rewrite_links_in_text
 from obsidian_mcp.vault.metadata import extract_note_metadata
 from obsidian_mcp.vault.paths import VaultPathResolver
+from obsidian_mcp.vault.periodic import (
+    append_to_section,
+    expand_core_placeholders,
+    has_templater_syntax,
+    load_periodic_config,
+    normalize_period,
+    parse_iso_date,
+    periodic_note_relpath,
+)
 from obsidian_mcp.vault.properties import (
     coerce_tags_list,
     delete_properties_in_text,
@@ -1170,6 +1179,176 @@ class VaultService:
             "updated": updated,
             "skipped": skipped,
         }
+
+    # ------------------------------------------------------------------ #
+    # Daily and periodic notes
+    # ------------------------------------------------------------------ #
+
+    def daily_note_get(self, date: str | None = None) -> dict[str, Any]:
+        """Return today's (or ISO *date*'s) daily note using the vault's config."""
+        return self.periodic_note_get("daily", date=date)
+
+    def daily_note_create(self, date: str | None = None) -> dict[str, Any]:
+        """Idempotently create today's (or ISO *date*'s) daily note."""
+        return self.periodic_note_create("daily", date=date)
+
+    def daily_note_append(
+        self,
+        content: str,
+        date: str | None = None,
+        section: str | None = None,
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
+        """Append *content* to a daily note (optionally under heading *section*)."""
+        return self.periodic_note_append(
+            "daily",
+            content,
+            date=date,
+            section=section,
+            expected_version=expected_version,
+        )
+
+    def periodic_note_get(self, period: str, date: str | None = None) -> dict[str, Any]:
+        """Return the ``daily``/``weekly``/``monthly`` note for ISO *date* (default: today, local TZ)."""
+        kind = normalize_period(period)
+        target_date = parse_iso_date(date)
+        cfg = load_periodic_config(self._vault_path, kind)
+        rel = periodic_note_relpath(cfg, target_date)
+        note_path = self.resolver.resolve_note_path(rel)
+        vault_rel = self.resolver.to_vault_relative(note_path)
+        raw = self._adapter.read_note(vault_rel)
+        if not raw.exists:
+            raise NoteNotFoundError(
+                f"{kind.capitalize()} note '{vault_rel}' does not exist yet."
+            )
+        version = raw.version or content_version(raw.content)
+        payload = self._note_payload(vault_rel, raw.content, version=version)
+        payload["period"] = kind
+        payload["date"] = target_date.isoformat()
+        payload["config_source"] = cfg.source
+        return payload
+
+    def periodic_note_create(self, period: str, date: str | None = None) -> dict[str, Any]:
+        """Idempotently create the periodic note for ISO *date*; returns existing note if present."""
+        kind = normalize_period(period)
+        target_date = parse_iso_date(date)
+        cfg = load_periodic_config(self._vault_path, kind)
+        rel = periodic_note_relpath(cfg, target_date)
+        note_path = self.resolver.resolve_note_path(rel)
+        vault_rel = self.resolver.to_vault_relative(note_path)
+        title = note_path.stem
+        with self._locks.lock(vault_rel):
+            existing = self._adapter.read_note(vault_rel)
+            if existing.exists:
+                version = existing.version or content_version(existing.content)
+                payload = self._note_payload(vault_rel, existing.content, version=version)
+                payload["created"] = False
+                payload["period"] = kind
+                payload["date"] = target_date.isoformat()
+                payload["config_source"] = cfg.source
+                return payload
+            rendered, templater_applied = self._render_periodic_template(
+                cfg.template,
+                target_date=target_date,
+                title=title,
+            )
+            self._adapter.write_note(vault_rel, rendered)
+            version = self._current_version(note_path, rendered)
+        self._invalidate_file_list()
+        self._index._add_file(note_path)
+        payload = self._note_payload(vault_rel, rendered, version=version)
+        payload["created"] = True
+        payload["period"] = kind
+        payload["date"] = target_date.isoformat()
+        payload["config_source"] = cfg.source
+        if templater_applied:
+            payload["templater_applied"] = True
+        return payload
+
+    def periodic_note_append(
+        self,
+        period: str,
+        content: str,
+        date: str | None = None,
+        section: str | None = None,
+        *,
+        expected_version: str | None = None,
+    ) -> dict[str, Any]:
+        """Append *content* to a periodic note (creating it if missing) and optional heading *section*."""
+        kind = normalize_period(period)
+        target_date = parse_iso_date(date)
+        cfg = load_periodic_config(self._vault_path, kind)
+        rel = periodic_note_relpath(cfg, target_date)
+        note_path = self.resolver.resolve_note_path(rel)
+        vault_rel = self.resolver.to_vault_relative(note_path)
+        title = note_path.stem
+        created = False
+        templater_applied = False
+        with self._locks.lock(vault_rel):
+            raw = self._adapter.read_note(vault_rel)
+            if raw.exists:
+                self._check_version(vault_rel, raw, expected_version)
+                base_content = raw.content
+            else:
+                if expected_version is not None:
+                    raise ConflictError(
+                        vault_rel,
+                        expected_version=expected_version,
+                        actual_version=None,
+                    )
+                base_content, templater_applied = self._render_periodic_template(
+                    cfg.template,
+                    target_date=target_date,
+                    title=title,
+                )
+                created = True
+            new_content = append_to_section(base_content, content, section=section)
+            self._adapter.write_note(vault_rel, new_content)
+            version = self._current_version(note_path, new_content)
+        if created:
+            self._invalidate_file_list()
+            self._index._add_file(note_path)
+        else:
+            self._index._update_file(note_path)
+        payload = self._note_payload(vault_rel, new_content, version=version)
+        payload["created"] = created
+        payload["period"] = kind
+        payload["date"] = target_date.isoformat()
+        payload["section"] = section
+        payload["config_source"] = cfg.source
+        if templater_applied:
+            payload["templater_applied"] = True
+        return payload
+
+    def _render_periodic_template(
+        self,
+        template_path: str | None,
+        *,
+        target_date: Any,
+        title: str,
+    ) -> tuple[str, bool]:
+        if not template_path:
+            return f"# {title}\n", False
+        tpl_note_path = self.resolver.resolve_note_path(template_path)
+        tpl_rel = self.resolver.to_vault_relative(tpl_note_path)
+        raw = self._adapter.read_note(tpl_rel)
+        if not raw.exists:
+            raise VaultOperationError(
+                f"Configured periodic note template '{tpl_rel}' was not found."
+            )
+        rendered = expand_core_placeholders(
+            raw.content,
+            target_date=target_date,
+            title=title,
+        )
+        templater_applied = False
+        if has_templater_syntax(rendered):
+            from obsidian_mcp.plugins.templater import TemplaterService
+
+            rendered = TemplaterService(self).render_string(rendered, title=title)
+            templater_applied = True
+        return rendered, templater_applied
 
     def find_backlinks(self, target_path: str) -> list[str]:
         """Return sorted paths that link to *target_path*.

@@ -180,8 +180,38 @@ Tag rules match Obsidian: case-insensitive, nested `/` paths, frontmatter `tags`
 may be a list or comma/space-separated string, inline `#tag` ignores code blocks,
 inline code, comments, and heading markers, and purely numeric tags are invalid.
 
+## Daily and periodic notes
 
+Read-only config loader (`src/obsidian_mcp/vault/periodic.py`) resolves per-vault
+settings without writing under `.obsidian/`:
 
+1. `.obsidian/plugins/periodic-notes/data.json` (`daily`, `weekly`, `monthly` objects with `enabled`, `folder`, `format`, `template`)
+2. `.obsidian/daily-notes.json` (core Daily Notes, applies to `daily` only)
+3. Defaults: vault root (`""`), formats `YYYY-MM-DD` (daily), `GGGG-[W]WW` (weekly), `YYYY-MM` (monthly), no template.
 
+Dates are ISO `YYYY-MM-DD` strings interpreted in the **server-local timezone** (no
+natural-language parsing). Supported Moment.js tokens: `YYYY`, `YY`, `GGGG`, `gggg`,
+`MMMM`, `MMM`, `MM`, `M`, `DD`, `D`, `dddd`, `ddd`, `WW`, `W`, `ww`, `w`, and
+`[literal]`. Unsupported tokens raise `VaultOperationError` instead of producing a
+wrong filename.
 
+Templates expand core `{{date}}`, `{{date:FMT}}`, `{{time}}` (`HH:MM`), and
+`{{title}}` placeholders. If Templater `<% ... %>` tags are present, static tags are
+delegated to `TemplaterService` (note: `tp.date.now()` uses today's date, not a
+backdated `date` parameter; dynamic `<%* ... %>` blocks are preserved untouched).
 
+- **Reads (`read_only`+):**
+  - `daily_note_get(date=None)`
+  - `periodic_note_get(period, date=None)` (`period`: `daily` | `weekly` | `monthly`)
+- **Writes (`safe_write`+):**
+  - `daily_note_create(date=None)` (idempotent — returns existing note with `created: false`)
+  - `daily_note_append(content, date=None, section=None, expected_version=None)` (creates note if missing; appends at end of named heading section or creates heading)
+  - `periodic_note_create(period, date=None)` (idempotent)
+  - `periodic_note_append(period, content, date=None, section=None, expected_version=None)`
+
+### Example
+```text
+daily_note_create("2026-12-26")
+daily_note_append("- Shipped periodic notes", date="2026-12-26", section="Log")
+periodic_note_create("weekly", "2026-12-26")
+```

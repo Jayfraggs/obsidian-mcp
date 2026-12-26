@@ -417,6 +417,19 @@
 
 - Updated `DOCS/tools-reference.md` with search index details, benchmark numbers, and all 8 property/tag tools.
 
+## 2026-12-26 - Daily and Periodic Notes (08)
+
+### Code Changes
+
+- Added `src/obsidian_mcp/vault/periodic.py` (read-only `.obsidian/plugins/periodic-notes/data.json` and `.obsidian/daily-notes.json` config loader, cross-platform Moment.js date formatter raising explicit errors on unsupported tokens, ISO `YYYY-MM-DD` validation in server-local TZ, core `{{date}}`/`{{time}}`/`{{title}}` placeholder expansion, heading-aware `append_to_section`).
+- Added `DAILY_NOTE_GET` (read), `DAILY_NOTE_CREATE` / `DAILY_NOTE_APPEND` (safe_write) in `permissions.py`; mapped `daily_note_get/create/append` and `periodic_note_get/create/append` in `tools/annotations.py` (create tools marked idempotent).
+- Added methods on `VaultService` (`src/obsidian_mcp/vault/service.py`) and registered all 6 tools in `src/obsidian_mcp/tools/core.py`.
+- Added `_test_/unit/vault/test_periodic.py` covering format table, unsupported tokens, missing/invalid config defaults, custom folder/format/template, Templater delegation, section append, CRLF preservation, `expected_version`, and permissions/annotations.
+
+### Documentation
+
+- Updated `DOCS/tools-reference.md` with config precedence, supported tokens, timezone rules, and examples.
+
 
 
 
