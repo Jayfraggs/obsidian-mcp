@@ -35,6 +35,7 @@ from obsidian_mcp.plugins import (
 from obsidian_mcp.vault.service import VaultService
 
 STATIC_DIR = Path(__file__).parent / "static"
+BRAND_DIR = Path(__file__).parent.parent
 
 # ── Request models ────────────────────────────────────────────────────
 
@@ -247,11 +248,27 @@ def create_web_app(
         except ApplicationError as exc:
             raise HTTPException(status_code=400, detail=exc.to_public_dict()) from exc
 
-    # ── Root ──────────────────────────────────────────────────────────
+    # ── Root & brand assets ───────────────────────────────────────────
 
     @app.get("/")
     def index():
         return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/brand/icon.png")
+    def brand_icon():
+        icon_path = BRAND_DIR / "icon.png"
+        if not icon_path.is_file():
+            raise HTTPException(status_code=404, detail="Icon not found.")
+        return FileResponse(icon_path, media_type="image/png")
+
+    @app.get("/favicon.ico")
+    def favicon():
+        ico_path = BRAND_DIR / "icon.ico"
+        if not ico_path.is_file():
+            ico_path = BRAND_DIR / "icon.png"
+        if not ico_path.is_file():
+            raise HTTPException(status_code=404, detail="Favicon not found.")
+        return FileResponse(ico_path, media_type="image/x-icon")
 
     # ── Status ────────────────────────────────────────────────────────
 

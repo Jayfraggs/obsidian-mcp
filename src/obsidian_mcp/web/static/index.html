@@ -3,55 +3,221 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Obsidian MCP</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <title>Overview — Obsidian MCP</title>
+  <link rel="icon" type="image/png" href="/brand/icon.png">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("obsidian_mcp_theme");
+        if (t === "light" || t === "dark") {
+          document.documentElement.setAttribute("data-theme", t);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/css/tokens.css">
+  <link rel="stylesheet" href="/static/css/shell.css">
+  <link rel="stylesheet" href="/static/css/components.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 
-<header class="topbar">
-  <h1>Obsidian <span>MCP</span></h1>
-  <p id="server-status">Loading…</p>
-  <div class="topbar-right">
-    <div class="profile-chip" id="vault-chip" hidden>
-      <span>Vault</span>
-      <select id="vault-select" aria-label="Active vault"></select>
+<!-- Inline SVG icon sprite (16px, 1.6px stroke, round caps — no emoji) -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="ic-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+  <symbol id="ic-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="ic-graph" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.6 7.5 11 15.5"/><path d="M15.4 7.5 13 15.5"/><path d="M9 6h6"/></symbol>
+  <symbol id="ic-spark" viewBox="0 0 24 24"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m5.6 5.6 2.8 2.8"/><path d="m15.6 15.6 2.8 2.8"/><path d="m18.4 5.6-2.8 2.8"/><path d="m8.4 15.6-2.8 2.8"/></symbol>
+  <symbol id="ic-table" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></symbol>
+  <symbol id="ic-check-sq" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="ic-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></symbol>
+  <symbol id="ic-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="ic-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></symbol>
+  <symbol id="ic-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+  <symbol id="ic-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></symbol>
+  <symbol id="ic-list" viewBox="0 0 24 24"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></symbol>
+  <symbol id="ic-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="ic-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/></symbol>
+  <symbol id="ic-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></symbol>
+  <symbol id="ic-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="ic-menu" viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></symbol>
+  <symbol id="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/></symbol>
+  <symbol id="ic-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+  <symbol id="ic-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+  <symbol id="ic-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="ic-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+  <symbol id="ic-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/></symbol>
+  <symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="ic-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="ic-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></symbol>
+  <symbol id="ic-external" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></symbol>
+  <symbol id="ic-plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a6 6 0 0 1-12 0V8Z"/></symbol>
+  <symbol id="ic-keyboard" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></symbol>
+</svg>
+
+<div class="app-shell">
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+  <nav class="sidebar" id="sidebar" aria-label="Primary navigation">
+    <a class="brand" href="#/overview">
+      <img src="/brand/icon.png" width="32" height="32" alt="">
+      <div class="brand-text">
+        <span class="brand-name">Obsidian MCP</span>
+        <span class="brand-sub">Control room</span>
+      </div>
+    </a>
+
+    <div class="nav-group">
+      <div class="nav-section">Workspace</div>
+      <button type="button" class="nav-btn" data-view="overview"><svg class="svg-icon" aria-hidden="true"><use href="#ic-grid"></use></svg>Overview</button>
+      <button type="button" class="nav-btn" data-view="notes"><svg class="svg-icon" aria-hidden="true"><use href="#ic-file"></use></svg>Notes</button>
+      <button type="button" class="nav-btn" data-view="search"><svg class="svg-icon" aria-hidden="true"><use href="#ic-search"></use></svg>Search</button>
+      <button type="button" class="nav-btn" data-view="graph"><svg class="svg-icon" aria-hidden="true"><use href="#ic-graph"></use></svg>Graph</button>
     </div>
-    <div class="profile-chip">
-      <span>Profile</span>
-      <select id="profile">
-        <option value="read_only">Read only</option>
-        <option value="safe_write">Safe write</option>
-        <option value="admin">Admin</option>
-      </select>
+
+    <div class="nav-group">
+      <div class="nav-section">Intelligence</div>
+      <button type="button" class="nav-btn" data-view="knowledge"><svg class="svg-icon" aria-hidden="true"><use href="#ic-spark"></use></svg>Knowledge</button>
     </div>
-  </div>
-</header>
 
-<div class="shell">
-  <nav class="sidebar" aria-label="Primary">
-    <span class="sidebar-section">Vault</span>
-    <button class="nav-btn active" data-view="notes"><span class="icon">📄</span>Notes</button>
-    <button class="nav-btn" data-view="search"><span class="icon">🔍</span>Search</button>
+    <div class="nav-group" id="plugins-nav-group">
+      <button type="button" class="nav-collapse-btn" id="plugins-group-toggle" aria-expanded="true" aria-controls="plugins-group-items">
+        <span>Plugins</span>
+        <span class="nav-collapse-meta">
+          <span class="nav-count" id="plugins-count">5</span>
+          <svg class="svg-icon chev" aria-hidden="true"><use href="#ic-chevron-down"></use></svg>
+        </span>
+      </button>
+      <div id="plugins-group-items" class="nav-group">
+        <button type="button" class="nav-btn" data-view="dataview"><svg class="svg-icon" aria-hidden="true"><use href="#ic-table"></use></svg>Dataview</button>
+        <button type="button" class="nav-btn" data-view="tasks"><svg class="svg-icon" aria-hidden="true"><use href="#ic-check-sq"></use></svg>Tasks</button>
+        <button type="button" class="nav-btn" data-view="templater"><svg class="svg-icon" aria-hidden="true"><use href="#ic-layout"></use></svg>Templater</button>
+        <button type="button" class="nav-btn" data-view="excalidraw"><svg class="svg-icon" aria-hidden="true"><use href="#ic-pen"></use></svg>Excalidraw</button>
+        <button type="button" class="nav-btn" data-view="omnisearch"><svg class="svg-icon" aria-hidden="true"><use href="#ic-compass"></use></svg>Omnisearch</button>
+      </div>
+    </div>
 
-    <span class="sidebar-section">Knowledge</span>
-    <button class="nav-btn" data-view="knowledge"><span class="icon">🧠</span>Knowledge</button>
-    <button class="nav-btn" data-view="graph"><span class="icon">🕸️</span>Graph</button>
+    <div class="nav-group">
+      <div class="nav-section">Control</div>
+      <button type="button" class="nav-btn" data-view="vaults"><svg class="svg-icon" aria-hidden="true"><use href="#ic-database"></use></svg>Vaults</button>
+      <button type="button" class="nav-btn" data-view="permissions"><svg class="svg-icon" aria-hidden="true"><use href="#ic-shield"></use></svg>Permissions</button>
+      <button type="button" class="nav-btn" data-view="rules"><svg class="svg-icon" aria-hidden="true"><use href="#ic-list"></use></svg>AI Rules</button>
+      <button type="button" class="nav-btn" data-view="activity"><svg class="svg-icon" aria-hidden="true"><use href="#ic-activity"></use></svg>Activity</button>
+    </div>
 
-    <span class="sidebar-section">Plugins</span>
-    <button class="nav-btn" data-view="dataview"><span class="icon">📊</span>Dataview</button>
-    <button class="nav-btn" data-view="tasks"><span class="icon">✅</span>Tasks</button>
-    <button class="nav-btn" data-view="templater"><span class="icon">🧩</span>Templater</button>
-    <button class="nav-btn" data-view="excalidraw"><span class="icon">🎨</span>Excalidraw</button>
-    <button class="nav-btn" data-view="omnisearch"><span class="icon">🔎</span>Omnisearch</button>
+    <div class="sidebar-spacer"></div>
 
-    <span class="sidebar-section">System</span>
-    <button class="nav-btn" data-view="rules"><span class="icon">📋</span>AI Rules</button>
-    <button class="nav-btn" data-view="docs"><span class="icon">📖</span>Docs</button>
-    <button class="nav-btn" data-view="permissions"><span class="icon">🔐</span>Permissions</button>
-    <button class="nav-btn" data-view="settings"><span class="icon">⚙️</span>Settings</button>
+    <div class="sidebar-footer">
+      <button type="button" class="nav-btn" data-view="settings"><svg class="svg-icon" aria-hidden="true"><use href="#ic-settings"></use></svg>Settings</button>
+      <button type="button" class="nav-btn" data-view="docs"><svg class="svg-icon" aria-hidden="true"><use href="#ic-book"></use></svg>Docs</button>
+    </div>
   </nav>
 
-  <main>
+  <div class="content-col">
+    <header class="topbar">
+      <button type="button" class="menu-btn" id="menu-btn" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">
+        <svg class="svg-icon" aria-hidden="true"><use href="#ic-menu"></use></svg>
+      </button>
+
+      <div class="topbar-vault">
+        <span class="vault-label">Vault</span>
+        <span class="vault-single-name" id="vault-single-name">default</span>
+        <div id="vault-chip" hidden>
+          <select id="vault-select" aria-label="Active vault"></select>
+        </div>
+      </div>
+
+      <button type="button" class="cmd-trigger" id="cmd-trigger" aria-label="Search or jump to command">
+        <svg class="svg-icon" aria-hidden="true"><use href="#ic-search"></use></svg>
+        <span class="cmd-trigger-label">Search notes or jump…</span>
+        <span class="kbd">Ctrl+K</span>
+      </button>
+
+      <div class="topbar-right">
+        <span class="topbar-status-pill" id="server-status-pill" title="Checking status…">
+          <span class="status-dot grey" aria-hidden="true"></span>
+          <span>Checking…</span>
+        </span>
+        <p id="server-status" hidden></p>
+
+        <div class="profile-pill">
+          <label class="profile-label" for="profile">Profile</label>
+          <select id="profile" aria-label="Permission profile">
+            <option value="read_only">Read only</option>
+            <option value="safe_write">Safe write</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+          <svg class="svg-icon" aria-hidden="true"><use href="#ic-monitor"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="auth-banner" id="auth-banner" role="alert" hidden>
+      <span class="auth-banner-text">Authentication required — open the tokenized URL printed by obsidian-mcp-web.</span>
+    </div>
+
+    <main id="main-content" tabindex="-1">
+
+    <!-- ══ OVERVIEW (placeholder — upgraded in U03) ══════════════════ -->
+    <section id="view-overview" class="view">
+      <div class="view-header">
+        <div>
+          <h1>Overview</h1>
+          <p>Vault status, recent AI activity, and system health.</p>
+        </div>
+      </div>
+      <div id="overview-root">
+        <div class="card">
+          <div class="card-title">Welcome to Obsidian MCP</div>
+          <p class="hint">Use the sidebar to browse notes, search your vault, manage permissions, or configure plugins.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ VAULTS (placeholder — upgraded in U04) ════════════════════ -->
+    <section id="view-vaults" class="view">
+      <div class="view-header">
+        <div>
+          <h1>Vaults</h1>
+          <p>Manage configured Obsidian vaults and their REST API connections.</p>
+        </div>
+      </div>
+      <div id="vaults-root">
+        <div class="card"><p class="hint">Loading vault manager…</p></div>
+      </div>
+    </section>
+
+    <!-- ══ ACTIVITY (placeholder — upgraded in U02) ══════════════════ -->
+    <section id="view-activity" class="view">
+      <div class="view-header">
+        <div>
+          <h1>Activity</h1>
+          <p>Recent MCP tool calls recorded for this vault.</p>
+        </div>
+      </div>
+      <div id="activity-root">
+        <div class="card"><p class="hint">No activity recorded yet.</p></div>
+      </div>
+    </section>
+
+    <!-- ══ REVIEW LINKS (placeholder — upgraded in U03) ══════════════ -->
+    <section id="view-review-links" class="view">
+      <div class="view-header">
+        <div>
+          <h1>Review Links</h1>
+          <p>Unresolved wikilinks found in the active vault.</p>
+        </div>
+      </div>
+      <div id="review-links-root">
+        <div class="card"><p class="hint">No unresolved links loaded.</p></div>
+      </div>
+    </section>
+
 
     <!-- ══ NOTES ══════════════════════════════════════════════════════ -->
     <section id="view-notes" class="view active">
@@ -979,10 +1145,13 @@ PERMISSION PROFILES
       </div>
     </section>
 
-  </main>
+  
+    </main>
+  </div>
 </div>
 
-<div id="toast" role="status"></div>
-<script src="/static/app.js"></script>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="/static/js/main.js"></script>
 </body>
 </html>

@@ -72,13 +72,23 @@ def test_notes_search_and_static_index_routes(tmp_path: Path) -> None:
     notes = client.get("/api/notes", headers=_AUTH)
     search = client.get("/api/search", params={"q": "knowledge"}, headers=_AUTH)
     index = client.get("/")  # Static assets load without a token so fragment auth works.
-    static_js = client.get("/static/app.js")
+    icon_png = client.get("/brand/icon.png")
+    favicon = client.get("/favicon.ico")
+    tokens_css = client.get("/static/css/tokens.css")
+    shell_css = client.get("/static/css/shell.css")
+    comp_css = client.get("/static/css/components.css")
+    main_js = client.get("/static/js/main.js")
+    api_js = client.get("/static/js/api.js")
 
     assert notes.json() == ["Note.md"]
     assert search.json()[0]["path"] == "Note.md"
     assert index.status_code == 200
     assert "Obsidian MCP" in index.text
-    assert static_js.status_code == 200
+    assert "/brand/icon.png" in index.text
+    assert icon_png.status_code == 200 and icon_png.headers["content-type"] == "image/png"
+    assert favicon.status_code == 200 and "icon" in favicon.headers["content-type"]
+    for asset in (tokens_css, shell_css, comp_css, main_js, api_js):
+        assert asset.status_code == 200
     assert index.headers["x-content-type-options"] == "nosniff"
 
 
