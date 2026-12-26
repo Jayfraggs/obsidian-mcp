@@ -89,6 +89,14 @@ def create_server(
         logger.info("Multi-vault mode: %s", ", ".join(vault_registry.names()))
     for registrar in tool_registrars:
         registrar(registrar_server, settings, vault_service=vault_service)
+    from obsidian_mcp.tools.resources import register_resources_and_prompts
+
+    register_resources_and_prompts(
+        server,
+        settings,
+        vault_service=vault_service,
+        vault_registry=vault_registry,
+    )
     logger.debug("Created MCP server '%s'.", settings.server_name)
     return server
 
@@ -112,5 +120,7 @@ def _default_instructions() -> str:
         "once, then excalidraw_create_diagram (or excalidraw_generate_flowchart) with "
         "nodes and arrows, and excalidraw_edit_diagram to change one. Preserve the vault's existing "
         "organization and respond with a concise summary of changes after completing "
-        "the requested operations."
+        "the requested operations. Read-only resources (obsidian://vaults, "
+        "obsidian://{vault}/note/{path}, obsidian://{vault}/tags) and workflow prompts "
+        "are also available; tools remain primary."
     )

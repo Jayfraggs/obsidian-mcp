@@ -462,6 +462,19 @@
 
 - Updated `DOCS/features/permissions-and-web-ui.md` with threat model, auth flow, and manual checklist.
 
+## 2026-12-26 - MCP Resources and Prompts (11)
+
+### Code Changes
+
+- Added `src/obsidian_mcp/tools/resources.py` exposing read-only resources (`obsidian://vaults`, `obsidian://{vault}/note/{path}`, `obsidian://{vault}/tags`) with `PermissionService` checks, `VaultPathResolver` traversal rejection, hidden-dir exclusions, and byte/count caps (`200 KB` note cap, `200` tags, `50` vaults).
+- Added 6 parameterized workflow prompts (`daily_review`, `weekly_synthesis`, `inbox_triage`, `find_orphans`, `moc_for_topic`, `vault_health_check`).
+- Wired `register_resources_and_prompts` into `create_server()` (`src/obsidian_mcp/server.py`) and added a single line mentioning resources/prompts to `_default_instructions()`.
+- Added `_test_/unit/tools/test_resources_and_prompts.py` covering resource listing/reading, percent-encoded nested paths, traversal rejection, multi-vault selection, size/tag caps, `read_only` profile, prompt rendering, and tool-name anti-drift verification.
+
+### Documentation
+
+- Updated `DOCS/tools-reference.md` with URI encoding rules, caps, and client-support caveats.
+
 
 
 

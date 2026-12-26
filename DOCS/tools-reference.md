@@ -275,3 +275,30 @@ Validated Pydantic models and deterministic layouts live in `src/obsidian_mcp/pl
 - `canvas_add_edge(path, edge, expected_version=None)` (`safe_write`+)
 - `canvas_from_notes(path, paths, layout="grid"|"radial", overwrite=False)` (`safe_write`+)
 
+## MCP Resources and Prompts
+
+Tools remain the primary interface; read-only resources and workflow prompts are
+registered automatically in `create_server()` via `src/obsidian_mcp/tools/resources.py`.
+
+> **Client support caveat:** Not all MCP clients surface resources or prompts in their
+> UI. These handlers were verified programmatically against FastMCP's
+> `list_resources()`, `list_resource_templates()`, `read_resource()`, `list_prompts()`,
+> and `get_prompt()` in unit tests (not tested in Claude Desktop or other external clients).
+
+### Resources (read-only, permission-checked as `LIST_FILES` / `READ_NOTE`)
+- `obsidian://vaults` (`application/json`) — configured vaults without secrets/API keys (capped at `50`).
+- `obsidian://{vault}/note/{path}` (`text/markdown`) — reads note content (capped at `200,000` UTF-8 bytes with truncation footer). **Nested paths must percent-encode slashes as `%2F`** (e.g. `obsidian://default/note/Projects%2FPlan.md`) because FastMCP URI templates match `[^/]+` per segment. Traversal (`..`), absolute paths, and `.obsidian`/`.trash`/dot-files are rejected.
+- `obsidian://{vault}/tags` (`application/json`) — tag counts (capped at `200` entries with `truncated` flag).
+
+### Prompts
+- `daily_review(date="")` — guides a daily note review + task summary.
+- `weekly_synthesis(date="")` — synthesizes notes and tasks into a weekly note.
+- `inbox_triage(folder="Inbox")` — reviews inbox notes and proposes PARA filing + tags.
+- `find_orphans()` — finds disconnected notes and unreferenced attachments.
+- `moc_for_topic(topic)` — builds a Map of Content for a topic.
+- `vault_health_check()` — read-only hygiene audit (duplicates, orphan attachments, tags, searchability).
+
+Every backticked tool name referenced by these prompts is verified against the live
+registered tool list by `_test_/unit/tools/test_resources_and_prompts.py`.
+
+
