@@ -1,6 +1,7 @@
 /* Main entrypoint for the Obsidian MCP Web UI (U01). */
 
 import { onAuthRequired } from "./api.js";
+import { initCommandPalette } from "./components/command-palette.js";
 import { initLegacyViews } from "./legacy.js";
 import { navigate, startRouter } from "./router.js";
 import { state, subscribe, updateState } from "./state.js";
@@ -116,4 +117,5 @@ initOverviewView();
 initPermissionsView();
 initReviewLinksView();
 initVaultsView();
+initCommandPalette();
 startRouter();
