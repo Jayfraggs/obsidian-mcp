@@ -33,6 +33,15 @@ export function onRoute(viewName, fn) {
   _hooks.get(viewName).push(fn);
 }
 
+const LEGACY_PLUGIN_ROUTES = {
+  knowledge: "knowledge-build-moc",
+  dataview: "dataview-dashboard",
+  tasks: "tasks-aggregate",
+  templater: "templater-list",
+  excalidraw: "excalidraw-architecture",
+  omnisearch: "omnisearch-optimise",
+};
+
 export function parseHash() {
   const raw = (window.location.hash || "").replace(/^#/, "");
   if (!raw || raw.startsWith("token=")) {
@@ -42,6 +51,13 @@ export function parseHash() {
   const cleaned = pathPart.replace(/^\/+/, "");
   const parts = cleaned.split("/");
   const candidate = parts[0] || "overview";
+  if (LEGACY_PLUGIN_ROUTES[candidate] && !document.getElementById(`view-${candidate}`)) {
+    return {
+      view: "plugins",
+      param: parts.slice(1).join("/") || LEGACY_PLUGIN_ROUTES[candidate],
+      query: new URLSearchParams(qs || ""),
+    };
+  }
   const view = VIEW_TITLES[candidate] && document.getElementById(`view-${candidate}`) ? candidate : "overview";
   const param = parts.slice(1).map((p) => decodeURIComponent(p)).join("/");
   return { view, param, query: new URLSearchParams(qs || "") };

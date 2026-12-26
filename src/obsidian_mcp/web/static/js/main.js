@@ -9,6 +9,7 @@ import { applyTheme, cycleTheme, getSavedTheme, icon, toast } from "./ui.js";
 import { initActivityView } from "./views/activity.js";
 import { initOverviewView } from "./views/overview.js";
 import { initPermissionsView } from "./views/permissions.js";
+import { initPluginWorkbench } from "./views/plugins/workbench.js";
 import { initReviewLinksView } from "./views/review-links.js";
 import { initVaultsView } from "./views/vaults.js";
 
@@ -115,6 +116,7 @@ initLegacyViews();
 initActivityView();
 initOverviewView();
 initPermissionsView();
+initPluginWorkbench();
 initReviewLinksView();
 initVaultsView();
 initCommandPalette();
