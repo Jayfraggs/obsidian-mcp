@@ -31,13 +31,12 @@ from __future__ import annotations
 
 import logging
 import re
-import shutil
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
-from obsidian_mcp.adapters.base import ObsidianAdapter, RawNote
+from obsidian_mcp.adapters.base import ObsidianAdapter
 from obsidian_mcp.adapters.filesystem import FilesystemAdapter
 from obsidian_mcp.errors import (
     NoteAlreadyExistsError,
@@ -408,7 +407,7 @@ class VaultService:
 
         # Determine backup directory once per call (timestamp-stamped).
         if backup and not dry_run:
-            ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
             backup_root = self._vault_path / _BACKUP_DIR / ts
             backup_dir = str(backup_root)
 

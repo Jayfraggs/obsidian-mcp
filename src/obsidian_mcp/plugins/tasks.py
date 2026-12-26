@@ -9,7 +9,7 @@ This service generates, parses, and aggregates tasks across the vault.
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 from obsidian_mcp.vault.service import VaultService
@@ -114,7 +114,7 @@ class TasksService:
         frontmatter_lines = [
             "---",
             f"title: {title}",
-            f"type: tasks",
+            "type: tasks",
             f"tags: [{', '.join(tag_list)}]",
         ]
         if area:

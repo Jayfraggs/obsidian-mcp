@@ -7,8 +7,7 @@ Every adapter exposes the same synchronous interface so that
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
 
 @dataclass

@@ -49,11 +49,9 @@ directly to a vault note with VaultService.
 
 from __future__ import annotations
 
-import textwrap
 from typing import Any
 
 from obsidian_mcp.vault.service import VaultService
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers

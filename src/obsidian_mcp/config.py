@@ -220,7 +220,7 @@ class ObsidianMCPSettings(BaseSettings):
         return value.resolve()
 
     @model_validator(mode="after")
-    def _resolve_vaults(self) -> "ObsidianMCPSettings":
+    def _resolve_vaults(self) -> ObsidianMCPSettings:
         """Fold ``vault_path`` and ``vaults`` into one validated list; pick the primary."""
         entries = list(self.vaults)
         if self.vault_path is not None and all(e.path != self.vault_path for e in entries):

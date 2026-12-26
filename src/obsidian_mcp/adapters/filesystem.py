@@ -16,12 +16,12 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 from shutil import move
-from typing import Any
 
 from rapidfuzz import fuzz
 
-from obsidian_mcp.errors import NoteNotFoundError, NoteAlreadyExistsError
+from obsidian_mcp.errors import NoteAlreadyExistsError, NoteNotFoundError
 from obsidian_mcp.vault.paths import VaultPathResolver
+
 from .base import ObsidianAdapter, RawNote, RawSearchResult
 
 logger = logging.getLogger("obsidian_mcp.adapters.filesystem")

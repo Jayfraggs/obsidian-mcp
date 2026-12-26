@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 
 from obsidian_mcp.errors import ConfigurationError
+
 from .base import ObsidianAdapter, RawNote, RawSearchResult
 from .filesystem import FilesystemAdapter
 from .rest_api import RestApiAdapter
@@ -32,7 +33,7 @@ class AutoAdapter(ObsidianAdapter):
         )
 
     @classmethod
-    def from_settings(cls, settings: "ObsidianMCPSettings") -> "AutoAdapter":  # type: ignore[name-defined]
+    def from_settings(cls, settings: ObsidianMCPSettings) -> AutoAdapter:  # type: ignore[name-defined]
         """Factory: read adapter settings and return a ready AutoAdapter.
 
         Import inside the method to avoid a circular import at module load.

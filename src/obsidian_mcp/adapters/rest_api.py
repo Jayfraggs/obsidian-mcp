@@ -11,12 +11,12 @@ Required settings (via ObsidianMCPSettings):
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from urllib.parse import quote
 
 import httpx
 
-from obsidian_mcp.errors import NoteNotFoundError, NoteAlreadyExistsError, VaultOperationError
+from obsidian_mcp.errors import NoteAlreadyExistsError, NoteNotFoundError, VaultOperationError
+
 from .base import ObsidianAdapter, RawNote, RawSearchResult
 
 logger = logging.getLogger("obsidian_mcp.adapters.rest_api")

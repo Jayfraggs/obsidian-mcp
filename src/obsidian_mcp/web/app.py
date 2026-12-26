@@ -3,22 +3,24 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from obsidian_mcp.config import ObsidianMCPSettings, AdapterMode
+from obsidian_mcp.config import ObsidianMCPSettings
 from obsidian_mcp.errors import ApplicationError, PermissionDeniedError
 from obsidian_mcp.knowledge.service import KnowledgeService
 from obsidian_mcp.permissions import PermissionAction, PermissionProfile, PermissionService
 from obsidian_mcp.plugins import (
-    DataviewService, ExcalidrawService, OmnisearchService,
-    TasksService, TemplaterService,
+    DataviewService,
+    ExcalidrawService,
+    OmnisearchService,
+    TasksService,
+    TemplaterService,
 )
 from obsidian_mcp.vault.service import VaultService
 

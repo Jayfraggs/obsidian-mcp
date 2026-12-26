@@ -15,6 +15,7 @@ from obsidian_mcp.logging import get_logger
 from obsidian_mcp.vault.registry import VaultRegistry
 from obsidian_mcp.vault.service import VaultService
 
+
 # Load and encode the bundled icon once at import time.
 # Stored as a 96×96 PNG alongside this module.
 def _load_icon() -> Icon | None:
@@ -44,7 +45,7 @@ def create_server(
     tool_registrars: tuple[ToolRegistrar, ...] = (),
     vault_service: VaultService | None = None,
     system_prompt: str | None = None,
-    vault_registry: "VaultRegistry | None" = None,
+    vault_registry: VaultRegistry | None = None,
 ) -> FastMCP:
     """Create and configure the MCP server instance.
 

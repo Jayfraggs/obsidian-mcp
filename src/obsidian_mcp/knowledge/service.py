@@ -10,14 +10,13 @@ PERF FIXES (2026-06):
 
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 from typing import Any
 
 from obsidian_mcp.knowledge.analysis import (
     NoteDocument,
     build_dataview_dashboard,
-    build_relationship_graph as build_graph,
     classify_para,
     detect_duplicate_notes,
     generate_excalidraw_markdown,
@@ -25,6 +24,7 @@ from obsidian_mcp.knowledge.analysis import (
     semantic_rank,
     suggest_tags,
 )
+from obsidian_mcp.knowledge.analysis import build_relationship_graph as build_graph
 from obsidian_mcp.vault.service import VaultService
 
 HEADING_PATTERN = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
