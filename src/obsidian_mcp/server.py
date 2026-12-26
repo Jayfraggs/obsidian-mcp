@@ -32,9 +32,6 @@ def _load_icon() -> Icon | None:
         return None
 
 _ICON = _load_icon()
-from obsidian_mcp.logging import get_logger
-from obsidian_mcp.vault.registry import VaultRegistry
-from obsidian_mcp.vault.service import VaultService
 
 ToolRegistrar = Callable[..., None]
 logger = get_logger("server")

@@ -855,7 +855,7 @@ def register_plugin_tools(
         heading: str,
         equations: list[dict[str, str]],
         chart_type: str = "line",
-        x_range: list[float] = [-10, 10],
+        x_range: list[float] | None = None,
         steps: int = 200,
         title: str | None = None,
     ) -> dict[str, Any]:
@@ -872,17 +872,18 @@ def register_plugin_tools(
                 - ``expr`` (str): Mathjs expression, e.g. ``"sin(x)"``.
                 Optional: ``label`` (legend label), ``color`` (CSS colour).
             chart_type: ``"line"``, ``"bar"``, or ``"scatter"``.
-            x_range: [start, end] for the x-axis sample range.
+            x_range: [start, end] for the x-axis sample range (default [-10, 10]).
             steps: Number of sample points (default 200).
             title: Optional chart title displayed above the plot.
 
         Returns:
             ``{path, block, status}`` — the block string can be embedded elsewhere.
         """
+        xr = x_range if x_range is not None else [-10, 10]
         return gr.datachart_equation(
             path, heading, equations,
             chart_type=chart_type,
-            x_range=(x_range[0], x_range[1]),
+            x_range=(xr[0], xr[1]),
             steps=steps,
             title=title,
         )
@@ -957,7 +958,7 @@ def register_plugin_tools(
         chart_type: str,
         equations: list[dict[str, str]] | None = None,
         datasets: list[dict[str, Any]] | None = None,
-        x_range: list[float] = [-10, 10],
+        x_range: list[float] | None = None,
         steps: int = 200,
         title: str | None = None,
     ) -> str:
@@ -970,18 +971,19 @@ def register_plugin_tools(
             chart_type: DataCharts chart type.
             equations: Equation dicts (``expr``, optional ``label``, ``color``).
             datasets: Manual dataset dicts (``label``, ``x``, ``y``, optional ``color``).
-            x_range: [start, end] sample range for equation charts.
+            x_range: [start, end] sample range for equation charts (default [-10, 10]).
             steps: Sample points.
             title: Optional chart title.
 
         Returns:
             Fenced ``datachart`` block string ready to paste into markdown.
         """
+        xr = x_range if x_range is not None else [-10, 10]
         return gr.datachart_block(
             chart_type,
             equations=equations,
             datasets=datasets,
-            x_range=(x_range[0], x_range[1]),
+            x_range=(xr[0], xr[1]),
             steps=steps,
             title=title,
         )
@@ -992,7 +994,7 @@ def register_plugin_tools(
         heading: str,
         expression: str,
         variable: str = "x",
-        x_range: list[str] = ["-Pi", "Pi"],
+        x_range: list[str] | None = None,
         plot_options: str | None = None,
     ) -> dict[str, Any]:
         """Write a 2-D Wolfram Mathematica Plot block to a vault note.
@@ -1006,17 +1008,18 @@ def register_plugin_tools(
             heading: H2 heading inserted before the block.
             expression: Wolfram expression to plot (e.g. ``"Sin[x]"``).
             variable: Free variable name (default ``"x"``).
-            x_range: [start, end] — Wolfram constants like ``"Pi"`` are valid.
+            x_range: [start, end] — Wolfram constants like ``"Pi"`` are valid (default ["-Pi", "Pi"]).
             plot_options: Optional extra Wolfram options, e.g.
                 ``"PlotStyle -> Red, PlotLabel -> \\\"My plot\\\"\"``.
 
         Returns:
             ``{path, block, status}``.
         """
+        xr = x_range if x_range is not None else ["-Pi", "Pi"]
         return gr.mathematica_plot_2d(
             path, heading, expression,
             variable=variable,
-            x_range=(x_range[0], x_range[1]),
+            x_range=(xr[0], xr[1]),
             plot_options=plot_options,
         )
 
@@ -1027,8 +1030,8 @@ def register_plugin_tools(
         expression: str,
         variable_x: str = "x",
         variable_y: str = "y",
-        x_range: list[str] = ["-Pi", "Pi"],
-        y_range: list[str] = ["-Pi", "Pi"],
+        x_range: list[str] | None = None,
+        y_range: list[str] | None = None,
         plot_options: str | None = None,
     ) -> dict[str, Any]:
         """Write a 3-D Wolfram Mathematica Plot3D block to a vault note.
@@ -1042,19 +1045,21 @@ def register_plugin_tools(
             expression: Wolfram expression, e.g. ``"Sin[x]*Cos[y]"``.
             variable_x: First free variable (default ``"x"``).
             variable_y: Second free variable (default ``"y"``).
-            x_range: [start, end] for variable_x.
-            y_range: [start, end] for variable_y.
+            x_range: [start, end] for variable_x (default ["-Pi", "Pi"]).
+            y_range: [start, end] for variable_y (default ["-Pi", "Pi"]).
             plot_options: Optional extra Wolfram options.
 
         Returns:
             ``{path, block, status}``.
         """
+        xr = x_range if x_range is not None else ["-Pi", "Pi"]
+        yr = y_range if y_range is not None else ["-Pi", "Pi"]
         return gr.mathematica_plot_3d(
             path, heading, expression,
             variable_x=variable_x,
             variable_y=variable_y,
-            x_range=(x_range[0], x_range[1]),
-            y_range=(y_range[0], y_range[1]),
+            x_range=(xr[0], xr[1]),
+            y_range=(yr[0], yr[1]),
             plot_options=plot_options,
         )
 

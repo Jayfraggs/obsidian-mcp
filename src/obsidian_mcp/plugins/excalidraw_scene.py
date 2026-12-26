@@ -310,8 +310,8 @@ def layered_layout(
         for li in order:
             ref = li - 1 if sweep % 2 == 0 else li + 1
             idx = {n: k for k, n in enumerate(rows[ref])}
-            nbrs = (lambda n: [p for p in dag_pred[n] if p in idx]) if sweep % 2 == 0 \
-                else (lambda n: [s for s in succ[n] if s in idx and (n, s) not in back])
+            nbrs = (lambda n, _i=idx: [p for p in dag_pred[n] if p in _i]) if sweep % 2 == 0 \
+                else (lambda n, _i=idx: [s for s in succ[n] if s in _i and (n, s) not in back])
             orig = {n: k for k, n in enumerate(rows[li])}    # list.sort() empties the list mid-sort
 
             def bary(n: str, _nbrs=nbrs, _idx=idx, _orig=orig) -> float:
@@ -329,7 +329,7 @@ def layered_layout(
         tot = sum((sizes[n][1] if lr else sizes[n][0]) for n in row) + GAP_CROSS * max(len(row) - 1, 0)
         cross_totals.append(tot)
     widest = max(cross_totals, default=0)
-    for row, tot in zip(rows, cross_totals):
+    for row, tot in zip(rows, cross_totals, strict=True):
         main_extent = max((sizes[n][0] if lr else sizes[n][1]) for n in row) if row else 0
         cross = margin + (widest - tot) / 2
         for n in row:

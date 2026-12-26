@@ -340,7 +340,7 @@ def create_web_app(
         """Save AI rules (persisted to .vault-rules file)."""
         _state["rules"] = req.rules
         _persist_rules(req.rules)
-        count = len([l for l in req.rules.splitlines() if l.strip()])
+        count = len([line for line in req.rules.splitlines() if line.strip()])
         return {"saved": True, "rule_count": count}
 
     @app.get("/api/rules/system-prompt")
@@ -435,9 +435,12 @@ def create_web_app(
     def tasks_aggregate(state: str = "open", folder: str = "", due_before: str = "",
                         priority: str = "", limit: int = 50):
         kwargs: dict[str, Any] = {"state": state or None, "limit": limit}
-        if folder:      kwargs["folder"]     = folder
-        if due_before:  kwargs["due_before"] = due_before
-        if priority:    kwargs["priority"]   = priority
+        if folder:
+            kwargs["folder"] = folder
+        if due_before:
+            kwargs["due_before"] = due_before
+        if priority:
+            kwargs["priority"] = priority
         return _call(PermissionAction.TASKS_AGGREGATE, tasks.aggregate_tasks, **kwargs)
 
     @app.post("/api/plugins/tasks/create")
