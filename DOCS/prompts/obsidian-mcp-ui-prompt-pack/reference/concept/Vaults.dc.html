@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vaults</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#17151f;font-size:14px}
+*{box-sizing:border-box}
+.app{display:flex;height:800px;background:#f7f6fb}
+.sb{width:232px;background:#17151f;color:#c9c5dc;padding:18px 12px;display:flex;flex-direction:column;gap:2px;flex:none}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 10px 8px;color:#fff;font-weight:700;font-size:15px}
+.mk{width:26px;height:26px;border-radius:8px;background:#6d5bd0}
+.gl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9a96b3;padding:14px 10px 6px}
+.ni{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.ni.on{background:#2b2745;color:#fff}
+.ni svg,.ch svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ct{margin-left:auto;font-size:11px;background:#2b2745;border-radius:99px;padding:2px 7px}
+.mn{flex:1;display:flex;flex-direction:column;min-width:0}
+.tb{height:60px;display:flex;align-items:center;gap:12px;padding:0 28px;border-bottom:1px solid #e4e1ee;background:#fff;flex:none}
+.vs{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border:1px solid #e4e1ee;border-radius:8px;font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:#1a7f4b;flex:none}
+.sr{flex:1;max-width:420px;height:36px;border:1px solid #e4e1ee;border-radius:8px;background:#f7f6fb;color:#6b6880;display:flex;align-items:center;padding:0 12px}
+kbd{font:12px ui-monospace,monospace;border:1px solid #d6d2e6;border-radius:4px;padding:1px 5px;margin-left:auto;background:#fff}
+.ch{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:99px;font-size:12px;font-weight:600;background:#ece9fb;color:#4a3bb0}
+.sp{flex:1}
+.pg{padding:28px;display:flex;flex-direction:column;gap:20px;flex:1}
+h1{margin:0;font-size:22px;font-weight:700}
+h2{margin:0 0 12px;font-size:15px;font-weight:700}
+.mu{color:#6b6880}
+.cd{background:#fff;border:1px solid #e4e1ee;border-radius:12px;padding:18px}
+.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid #d6d2e6;background:#fff;font:inherit;font-weight:600;cursor:pointer}
+.btn.p{background:#6d5bd0;border-color:#6d5bd0;color:#fff}
+.row{display:flex;gap:20px}
+.bd{display:inline-block;font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px;background:#e3f4ea;color:#14623a}
+.bd.w{background:#fdf0d9;color:#7a4504}.bd.x{background:#fde8e6;color:#9c1c12}
+.tl{font:12px ui-monospace,monospace;background:#f1effa;border-radius:6px;padding:3px 7px;color:#3b2f94;display:inline-block}
+.rw{display:grid;grid-template-columns:52px 150px 1fr auto;gap:12px;align-items:center;padding:11px 0;border-top:1px solid #efedf6}
+</style>
+</helmet>
+<div class="app"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="h" viewBox="0 0 20 20"><path d="M3 9.5 10 3l7 6.5V17H3z"/></symbol>
+<symbol id="n" viewBox="0 0 20 20"><path d="M5 3h7l3 3v11H5zM12 3v3h3"/></symbol>
+<symbol id="s" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 4 4"/></symbol>
+<symbol id="k" viewBox="0 0 20 20"><path d="M10 3v4M10 13v4M3 10h4M13 10h4"/></symbol>
+<symbol id="g" viewBox="0 0 20 20"><circle cx="5" cy="6" r="2"/><circle cx="15" cy="5" r="2"/><circle cx="11" cy="15" r="2"/><path d="m7 6.5 6-1M6 8l4 6M14 7l-2 6"/></symbol>
+<symbol id="p" viewBox="0 0 20 20"><path d="M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v2"/></symbol>
+<symbol id="v" viewBox="0 0 20 20"><ellipse cx="10" cy="5" rx="6" ry="2.5"/><path d="M4 5v10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V5"/></symbol>
+<symbol id="l" viewBox="0 0 20 20"><path d="M10 3l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V5z"/></symbol>
+<symbol id="r" viewBox="0 0 20 20"><path d="M5 3h10v14H5zM8 7h4M8 10h4"/></symbol>
+<symbol id="a" viewBox="0 0 20 20"><path d="M2 10h4l2-6 4 12 2-6h4"/></symbol>
+<symbol id="c" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.5 4.5l1.4 1.4M14.1 14.1l1.4 1.4M4.5 15.5l1.4-1.4M14.1 5.9l1.4-1.4"/></symbol>
+</defs></svg><nav class="sb"><div class="logo"><span class="mk"></span>Obsidian MCP</div><div class="gl">Workspace</div><button class="ni"><svg aria-hidden="true"><use href="#h"/></svg>Overview</button><button class="ni"><svg aria-hidden="true"><use href="#n"/></svg>Notes</button><button class="ni"><svg aria-hidden="true"><use href="#s"/></svg>Search</button><div class="gl">Intelligence</div><button class="ni"><svg aria-hidden="true"><use href="#k"/></svg>Knowledge</button><button class="ni"><svg aria-hidden="true"><use href="#g"/></svg>Graph</button><button class="ni"><svg aria-hidden="true"><use href="#p"/></svg>Plugins <span class="ct">7</span></button><div class="gl">Control</div><button class="ni on"><svg aria-hidden="true"><use href="#v"/></svg>Vaults <span class="ct">2</span></button><button class="ni"><svg aria-hidden="true"><use href="#l"/></svg>Permissions</button><button class="ni"><svg aria-hidden="true"><use href="#r"/></svg>AI rules</button><button class="ni"><svg aria-hidden="true"><use href="#a"/></svg>Activity</button><div class="sp"></div><button class="ni"><svg aria-hidden="true"><use href="#c"/></svg>Settings</button></nav><main class="mn"><header class="tb"><div class="vs"><span class="dot"></span>Research vault <span class="mu">▾</span></div><div class="sr"><svg width="16" height="16" aria-hidden="true" style="stroke:#6b6880;fill:none;stroke-width:1.6;margin-right:8px"><use href="#s"/></svg>Search notes or run a tool…<kbd>Ctrl K</kbd></div><div class="sp"></div><span class="ch"><svg aria-hidden="true"><use href="#l"/></svg>Safe write</span><span class="mu" style="display:flex;align-items:center;gap:8px"><span class="dot"></span>Claude Desktop connected</span></header><div class="pg"><div style="display:flex;align-items:center"><div style="flex:1"><div><h1>Vaults</h1><p class="mu" style="margin:4px 0 0">Each vault has its own connection and REST API key.</p></div></div><button class="btn p">Add vault</button></div><div class="row" style="flex:1"><div style="flex:1;display:flex;flex-direction:column;gap:12px"><div class="cd" style="display:flex;align-items:center;gap:14px;"><span class="dot"></span><div style="flex:1"><div style="font-weight:700">Research vault <span class="ch">Active</span></div><div class="tl" style="margin-top:6px;background:none;padding:0;color:#6b6880">C:\Vaults\Research</div></div><span class="bd">Filesystem</span><span class="mu">2,481 notes</span><button class="btn">Edit</button></div><div class="cd" style="display:flex;align-items:center;gap:14px;border:2px solid #6d5bd0;"><span class="dot"></span><div style="flex:1"><div style="font-weight:700">Work notes </div><div class="tl" style="margin-top:6px;background:none;padding:0;color:#6b6880">D:\Work\Notes</div></div><span class="bd">REST API</span><span class="mu">Key set</span><button class="btn">Switch to</button></div><div style="border:2px dashed #d6d2e6;border-radius:12px;padding:22px;text-align:center" class="mu">Drop a folder here or add a vault</div></div><div class="cd" style="width:340px;flex:none;display:flex;flex-direction:column;gap:12px"><h2 style="margin:0">Edit Work notes</h2><label class="mu" for="n">Name</label><input id="n" value="Work notes" style="height:36px;border:1px solid #d6d2e6;border-radius:8px;padding:0 10px;font:inherit"><span class="mu">Connection</span><div style="display:flex;gap:6px"><button class="btn">Filesystem</button><button class="btn p">REST API</button><button class="btn">Auto</button></div><label class="mu" for="k">REST API key</label><div style="display:flex;gap:8px"><input id="k" value="••••••••a3f9" style="flex:1;height:36px;border:1px solid #d6d2e6;border-radius:8px;padding:0 10px;font:inherit"><button class="btn">Replace</button></div><p class="mu" style="margin:0;font-size:12px">Keys are write-only. They are never shown again after saving.</p><div class="sp"></div><div style="display:flex;gap:8px"><button class="btn">Test connection</button><button class="btn p">Save</button></div></div></div></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
